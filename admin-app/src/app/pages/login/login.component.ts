@@ -13,8 +13,8 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class LoginComponent {
   readonly form = this.fb.nonNullable.group({
-    email: ['admin@orcacomunicaciones.mx', [Validators.required, Validators.email]],
-    password: ['admin123', [Validators.required, Validators.minLength(6)]],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(6)]],
   });
 
   readonly errorMessage = signal('');
