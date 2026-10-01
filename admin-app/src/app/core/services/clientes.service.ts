@@ -22,7 +22,7 @@ function normalizeMediaUrl(value: unknown): string | undefined {
   }
 
   const normalizedPath = trimmed.replace(/^\/+/, '');
-  return `http://localhost:3000/${normalizedPath}`;
+  return `/${normalizedPath}`;
 }
 
 function mapCustomerFromSQL(raw: any): Cliente {
@@ -57,7 +57,7 @@ export class ClientesService {
   }
 
   getAll(): Observable<Cliente[]> {
-    return this.http.get<any[]>('http://localhost:3000/api/data/clientes').pipe(
+    return this.http.get<any[]>('/api/data/clientes').pipe(
       timeout(5000),
       map(remote => {
         if (remote && remote.length > 0) {
@@ -96,7 +96,7 @@ export class ClientesService {
   }
 
   create(req: CrearClienteRequest): Observable<Cliente> {
-    return this.http.post<any>('http://localhost:3000/api/data/clientes', req).pipe(
+    return this.http.post<any>('/api/data/clientes', req).pipe(
       map(res => {
         const nuevo: Cliente = { ...req, id: res.id, tieneContrato: false, tipo: 'Cliente' };
         this.data.update(list => sortCustomersNewestFirst([...list, nuevo]));
@@ -107,7 +107,7 @@ export class ClientesService {
   }
 
   update(id: number, req: Partial<Cliente>): Observable<Cliente> {
-    return this.http.put<any>(`http://localhost:3000/api/data/clientes/${id}`, req).pipe(
+    return this.http.put<any>(`/api/data/clientes/${id}`, req).pipe(
       map(() => {
         this.data.update(list => sortCustomersNewestFirst(list.map(c => c.id === id ? { ...c, ...req } : c)));
         this.persist();
@@ -117,7 +117,7 @@ export class ClientesService {
   }
 
   delete(id: number): Observable<void> {
-    return this.http.delete<void>(`http://localhost:3000/api/data/clientes/${id}`).pipe(
+    return this.http.delete<void>(`/api/data/clientes/${id}`).pipe(
       tap(() => {
         this.data.update(list => sortCustomersNewestFirst(list.filter(c => c.id !== id)));
         this.persist();
@@ -133,7 +133,7 @@ export class ClientesService {
   private async syncFromBackend(): Promise<void> {
     try {
       const response = await new Promise<any[]>((resolve, reject) => {
-        this.http.get<any[]>('http://localhost:3000/api/data/clientes')
+        this.http.get<any[]>('/api/data/clientes')
           .pipe(timeout(5000))
           .subscribe({
             next: (data) => resolve(data),

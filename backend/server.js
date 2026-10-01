@@ -8,6 +8,11 @@ const dataRoutes = require('./routes/data');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.set('trust proxy', 1);
+const corsOrigins = (process.env.CORS_ORIGINS || process.env.CORS_ORIGIN || 'http://localhost:4200')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 async function bootstrap() {
   // Inicializar base de datos
@@ -15,23 +20,22 @@ async function bootstrap() {
   app.locals.db = db;
 
   // Middleware
-  app.use(cors({ origin: 'http://localhost:4200' }));
+  app.use(cors({ origin: corsOrigins }));
   app.use(express.json());
 
-  // Archivos de cliente: se exponen desde varias rutas comunes para evitar 404 en fotos importadas
-  app.use('/customers', express.static(path.join(__dirname, 'customers')));
-  app.use('/customers', express.static(path.join(__dirname, 'uploads', 'customers')));
-  app.use('/customers', express.static(path.join(__dirname, '..', 'customers')));
+  // Los documentos de clientes contienen información personal: solo usuarios autenticados pueden leerlos.
+  app.use('/customers', requireAuth(), express.static(path.join(__dirname, 'customers')));
+  app.use('/customers', requireAuth(), express.static(path.join(__dirname, 'uploads', 'customers')));
+  app.use('/customers', requireAuth(), express.static(path.join(__dirname, '..', 'customers')));
 
   // Rutas públicas
   app.use('/api/auth', authRoutes());
   
-  // Rutas de usuarios públicas (sin protección)
+  // Rutas de usuarios protegidas; el inicio de sesión permanece público.
   const usersRouter = userRoutes(db);
-  app.use('/api/users', usersRouter);
+  app.use('/api/users', requireAuth(), usersRouter);
 
-  // Rutas de datos (públicas para simplificar, en producción agregar requireAuth)
-  app.use('/api/data', dataRoutes);
+  app.use('/api/data', requireAuth(), dataRoutes);
 
   // Health check
   app.get('/api/health', (_req, res) => {
@@ -39,7 +43,7 @@ async function bootstrap() {
   });
 
   // Proxy simple para obtener imágenes remotas y evitar problemas de CORS
-  app.get('/api/proxy-image', async (req, res) => {
+  app.get('/api/proxy-image', requireAuth(), async (req, res) => {
     const url = req.query.url;
     if (!url || typeof url !== 'string' || !/^https?:\/\//.test(url)) {
       return res.status(400).json({ error: 'Invalid url' });
@@ -51,12 +55,22 @@ async function bootstrap() {
       const contentType = resp.headers.get('content-type') || 'application/octet-stream';
       const buffer = Buffer.from(await resp.arrayBuffer());
       res.set('Content-Type', contentType);
-      // allow requests from the frontend dev server
-      res.set('Access-Control-Allow-Origin', 'http://localhost:4200');
       res.send(buffer);
     } catch (err) {
       res.status(500).json({ error: 'Proxy error' });
     }
+  });
+
+  // En producción, Express sirve el build Angular desde el mismo origen que la API.
+  const frontendDist = path.join(__dirname, '..', 'admin-app', 'dist', 'admin-app', 'browser');
+  app.use(express.static(frontendDist));
+  app.get(/.*/, (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/customers/')) {
+      return next();
+    }
+    res.sendFile(path.join(frontendDist, 'index.html'), (err) => {
+      if (err) next(err);
+    });
   });
 
   app.listen(PORT, () => {

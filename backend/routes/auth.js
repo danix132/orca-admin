@@ -8,6 +8,17 @@ if (!JWT_SECRET) {
   throw new Error('JWT_SECRET debe configurarse en las variables de entorno.');
 }
 const TOKEN_EXPIRY = '8h';
+const TOKEN_COOKIE = 'orca_session';
+
+function sessionCookieOptions(req) {
+  return {
+    httpOnly: true,
+    secure: req.secure,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 8 * 60 * 60 * 1000,
+  };
+}
 
 function buildAuthUser(user, role) {
   return {
@@ -84,6 +95,8 @@ function authRoutes() {
         email: user.email,
       }, role);
 
+      res.cookie(TOKEN_COOKIE, userData.token, sessionCookieOptions(req));
+
       return res.json({
         success: true,
         message: 'Login exitoso.',
@@ -93,6 +106,12 @@ function authRoutes() {
       console.error('Login error:', err);
       return res.status(500).json({ success: false, message: `Error en login: ${err.message}` });
     }
+  });
+
+  // POST /api/auth/logout
+  router.post('/logout', (req, res) => {
+    res.clearCookie(TOKEN_COOKIE, sessionCookieOptions(req));
+    return res.json({ success: true });
   });
 
   // GET /api/auth/me
@@ -146,16 +165,29 @@ function authRoutes() {
 function requireAuth() {
   return async (req, res, next) => {
     const header = req.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) {
+    const bearerToken = header && header.startsWith('Bearer ')
+      ? header.slice('Bearer '.length).trim()
+      : '';
+    const cookieToken = String(req.headers.cookie || '')
+      .split(';')
+      .map((cookie) => cookie.trim())
+      .find((cookie) => cookie.startsWith(`${TOKEN_COOKIE}=`))
+      ?.slice(TOKEN_COOKIE.length + 1);
+    const token = bearerToken || cookieToken;
+
+    if (!token) {
       return res.status(401).json({ success: false, message: 'Token no proporcionado.' });
     }
 
     try {
-      const decoded = jwt.verify(header.split(' ')[1], JWT_SECRET);
+      const decoded = jwt.verify(token, JWT_SECRET);
       const [users] = await req.app.locals.db.execute('SELECT id, password, email, first_name, last_name, is_active, role_id FROM users WHERE id = ?', [decoded.id]);
       const user = users[0];
       if (!user) {
         return res.status(401).json({ success: false, message: 'Usuario no encontrado.' });
+      }
+      if (!user.is_active) {
+        return res.status(403).json({ success: false, message: 'Usuario inactivo.' });
       }
       req.user = user;
       next();

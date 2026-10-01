@@ -4,7 +4,7 @@ import { Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { DashboardResumen } from '../models/dashboard.model';
 
-const API_URL = 'http://localhost:3000/api/data/dashboard/resumen';
+const API_URL = '/api/data/dashboard/resumen';
 
 const EMPTY_RESUMEN: DashboardResumen = {
   clientesConContrato: 0,

@@ -31,7 +31,7 @@ export class ServiciosService {
   }
 
   getAll(): Observable<Servicio[]> {
-    return this.http.get<any[]>('http://localhost:3000/api/data/servicios').pipe(
+    return this.http.get<any[]>('/api/data/servicios').pipe(
       map(remote => {
         if (remote && remote.length > 0) {
           const mapped = remote
@@ -92,7 +92,7 @@ export class ServiciosService {
   private async syncFromBackend(): Promise<void> {
     try {
       const response = await new Promise<any[]>((resolve, reject) => {
-        this.http.get<any[]>('http://localhost:3000/api/data/servicios')
+        this.http.get<any[]>('/api/data/servicios')
           .subscribe({
             next: (data) => resolve(data),
             error: (err) => reject(err)

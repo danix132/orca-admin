@@ -33,6 +33,7 @@ export class AuthService {
   }
 
   logout(): void {
+    this.http.post('/api/auth/logout', {}).subscribe({ error: () => undefined });
     removeStoredValue(TOKEN_KEY);
     removeStoredValue(USER_KEY);
     this.currentUser.set(null);

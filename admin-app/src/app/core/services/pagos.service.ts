@@ -6,7 +6,7 @@ import { Pago, CrearPagoRequest, FiltroPago } from '../models/pago.model';
 import { nextNumericId, readStoredJson, writeStoredJson } from './storage.util';
 
 const STORAGE_KEY = 'payments';
-const API_URL = 'http://localhost:3000/api/data/pagos';
+const API_URL = '/api/data/pagos';
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 function normalizeMesPago(value: unknown): string {

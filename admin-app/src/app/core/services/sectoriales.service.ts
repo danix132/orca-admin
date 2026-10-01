@@ -32,7 +32,7 @@ export class SectorialesService {
   }
 
   getAll(): Observable<Sectorial[]> {
-    return this.http.get<any[]>('http://localhost:3000/api/data/sectoriales').pipe(
+    return this.http.get<any[]>('/api/data/sectoriales').pipe(
       map(remote => {
         if (remote && remote.length > 0) {
           const mapped = remote
@@ -93,7 +93,7 @@ export class SectorialesService {
   private async syncFromBackend(): Promise<void> {
     try {
       const response = await new Promise<any[]>((resolve, reject) => {
-        this.http.get<any[]>('http://localhost:3000/api/data/sectoriales')
+        this.http.get<any[]>('/api/data/sectoriales')
           .subscribe({
             next: (data) => resolve(data),
             error: (err) => reject(err)

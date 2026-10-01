@@ -6,7 +6,7 @@ import { Contrato, FiltroContrato, CrearContratoRequest } from '../models/contra
 import { readStoredJson, writeStoredJson } from './storage.util';
 
 const STORAGE_KEY = 'contracts';
-const API_URL = 'http://localhost:3000/api/data/contratos';
+const API_URL = '/api/data/contratos';
 
 function mapContractFromSQL(raw: any): Contrato {
   const clienteId = Number(raw.customer_id);

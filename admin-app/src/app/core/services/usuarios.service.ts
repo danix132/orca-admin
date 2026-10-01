@@ -21,7 +21,7 @@ export class UsuariosService {
   }
 
   getAll(): Observable<UsuarioAcceso[]> {
-    return this.http.get<any[]>('http://localhost:3000/api/users').pipe(
+    return this.http.get<any[]>('/api/users').pipe(
       map(remote => {
         if (remote && remote.length > 0) {
           const mapped = remote
@@ -95,7 +95,7 @@ export class UsuariosService {
   private async syncFromBackend(): Promise<void> {
     try {
       const response = await new Promise<any[]>((resolve, reject) => {
-        this.http.get<any[]>('http://localhost:3000/api/auth/users')
+        this.http.get<any[]>('/api/auth/users')
           .subscribe({
             next: (data) => resolve(data),
             error: (err) => reject(err)
