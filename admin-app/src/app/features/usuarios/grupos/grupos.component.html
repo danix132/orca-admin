@@ -1,0 +1,39 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Grupos</h2>
+      <span class="text-muted small">Datos leídos desde la colección <strong>auth_group</strong> del diagrama</span>
+    </div>
+  </div>
+
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (grupos().length === 0) {
+      <div class="p-4 text-muted">No se encontraron grupos en Firebase.</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ID</th>
+              <th>Nombre</th>
+              <th>Usuarios</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (group of grupos(); track group.id) {
+              <tr>
+                <td>{{ group.id }}</td>
+                <td class="fw-semibold">{{ group.name || 'Sin nombre' }}</td>
+                <td>{{ group.usersCount }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

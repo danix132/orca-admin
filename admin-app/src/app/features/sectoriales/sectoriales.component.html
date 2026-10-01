@@ -1,0 +1,117 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Sectoriales</h2>
+      <span class="text-muted small">Gestión de sectoriales de antenas</span>
+    </div>
+    <button class="btn btn-primary" (click)="openNew()">
+      <i class="bi bi-plus-lg me-1"></i>Nueva +
+    </button>
+  </div>
+
+  <div class="card-container mb-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label small" for="sectorial-search">Buscar</label>
+        <input id="sectorial-search" type="text" class="form-control form-control-sm" placeholder="Nombre de sectorial..."
+               [(ngModel)]="search" (input)="filter()" />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small" for="sectorial-antena">Antena</label>
+        <select id="sectorial-antena" class="form-select form-select-sm" [(ngModel)]="filtroAntena" (change)="filter()">
+          <option value="">Todas</option>
+          @for (a of antenas(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <button class="btn btn-outline-secondary btn-sm" (click)="search=''; filtroAntena=''; filter()">
+          <i class="bi bi-x-circle me-1"></i>Limpiar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (paginados.length === 0) {
+      <app-empty-state icon="bi-wifi" title="Sin sectoriales" message="No hay sectoriales registradas."></app-empty-state>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>#</th><th>Nombre</th><th>Antena</th><th>Frecuencia</th><th>Descripción</th><th>Status</th><th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of paginados; track s.id; let i = $index) {
+              <tr>
+                <td class="text-muted small">{{ (currentPage() - 1) * pageSize + i + 1 }}</td>
+                <td class="fw-semibold">{{ s.nombre }}</td>
+                <td>{{ getAntenaNombre(s.antenaId) }}</td>
+                <td>{{ s.frecuencia || '—' }}</td>
+                <td class="small">{{ s.descripcion || '—' }}</td>
+                <td><app-status-badge [activo]="s.activo"></app-status-badge></td>
+                <td class="text-end">
+                  <app-action-dropdown (actionClick)="onAction($event, s)"></app-action-dropdown>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-center px-2 pb-2">
+        <small class="text-muted">{{ filtrados().length }} registros</small>
+        <app-pagination [totalItems]="filtrados().length" [pageSize]="pageSize"
+                        [currentPage]="currentPage()" (pageChange)="currentPage.set($event)"></app-pagination>
+      </div>
+    }
+  </div>
+</div>
+
+<app-modal [visible]="showModal()" [title]="editingId() ? 'Editar Sectorial' : 'Nueva Sectorial'"
+           (closed)="showModal.set(false)">
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="sectorial-nombre">Nombre <span class="text-danger">*</span></label>
+        <input id="sectorial-nombre" type="text" class="form-control" formControlName="nombre" placeholder="Nombre de la sectorial"
+               [class.is-invalid]="hasError('nombre','required')" />
+        <div class="invalid-feedback">El nombre es requerido.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="sectorial-antena-select">Antena <span class="text-danger">*</span></label>
+        <select id="sectorial-antena-select" class="form-select" formControlName="antenaId"
+                [class.is-invalid]="hasError('antenaId','min')" aria-required="true">
+          <option [value]="0">-- Seleccione --</option>
+          @for (a of antenas(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
+        </select>
+        <div class="invalid-feedback">Seleccione una antena.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Frecuencia</label>
+        <input id="sectorial-frecuencia" type="text" class="form-control" formControlName="frecuencia" placeholder="5 GHz, 2.4 GHz..." aria-label="Frecuencia" />
+      </div>
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="sectorial-descripcion">Descripción</label>
+        <textarea id="sectorial-descripcion" class="form-control" formControlName="descripcion" rows="2" placeholder="Breve descripción"></textarea>
+      </div>
+      <div class="col-md-12">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" formControlName="activo" id="sectorialActivaSwitch" />
+          <label class="form-check-label" for="sectorialActivaSwitch">Sectorial activa</label>
+        </div>
+      </div>
+    </div>
+    <div class="d-flex gap-2 justify-content-end mt-4">
+      <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Guardar</button>
+    </div>
+  </form>
+</app-modal>
+
+<app-confirm-dialog [visible]="showConfirm()" message="¿Eliminar esta sectorial?"
+                    (confirmed)="confirmDelete()" (cancelled)="showConfirm.set(false)"></app-confirm-dialog>

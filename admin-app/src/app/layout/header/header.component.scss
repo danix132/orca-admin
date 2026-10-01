@@ -1,0 +1,175 @@
+/* ===== Premium Header ===== */
+.header {
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.6);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(37, 99, 235, 0.04);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: 0; 
+    left: 0; 
+    right: 0; 
+    height: 2px;
+    background: linear-gradient(90deg, 
+      transparent 0%, 
+      rgba(37,99,235,.4) 20%, 
+      rgba(124,58,237,.35) 50%, 
+      rgba(236,72,153,.3) 80%, 
+      transparent 100%
+    );
+    opacity: 0.8;
+  }
+
+  /* Left section: Brand */
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  &__brand {
+    font-size: 1.25rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #2563eb 0%, #7c3aed 60%, #ec4899 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    position: relative;
+    padding-bottom: 2px;
+    
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 40%;
+      height: 3px;
+      background: linear-gradient(90deg, #2563eb, transparent);
+      border-radius: 2px;
+    }
+  }
+
+  /* Right section: User + Logout */
+  &__right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* User info section */
+  &__user-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px 8px 8px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(37,99,235,0.05), rgba(124,58,237,0.04));
+    border: 1.5px solid rgba(226, 232, 240, 0.8);
+    transition: all 0.25s ease;
+    cursor: pointer;
+    
+    &:hover {
+      background: linear-gradient(135deg, rgba(37,99,235,0.08), rgba(124,58,237,0.06));
+      border-color: rgba(37,99,235,0.25);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(37,99,235,0.12);
+    }
+  }
+
+  &__avatar {
+    width: 42px; 
+    height: 42px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+    display: flex; 
+    align-items: center; 
+    justify-content: center;
+    color: #fff;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+    box-shadow: 0 3px 12px rgba(37,99,235,.4);
+    border: 2px solid rgba(255,255,255,0.9);
+    transition: transform 0.25s ease;
+    
+    .header__user-info:hover & {
+      transform: scale(1.08);
+      box-shadow: 0 4px 16px rgba(37,99,235,.5);
+    }
+  }
+
+  &__user-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.2;
+  }
+
+  &__name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
+
+  &__role {
+    font-size: 0.75rem;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    background: linear-gradient(135deg, #64748b, #94a3b8);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Logout button */
+  &__logout {
+    padding: 10px 20px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    color: white;
+    border: none;
+    box-shadow: 0 2px 8px rgba(239,68,68,0.25);
+    transition: all 0.25s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    i {
+      font-size: 1rem;
+      transition: transform 0.25s ease;
+    }
+    
+    &:hover {
+      background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(239,68,68,0.35);
+      
+      i {
+        transform: translateX(3px);
+      }
+    }
+    
+    &:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 6px rgba(239,68,68,0.3);
+    }
+  }
+}

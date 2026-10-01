@@ -1,0 +1,47 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Roles</h2>
+      <span class="text-muted small">Datos leídos desde la colección <strong>roles</strong> del diagrama</span>
+    </div>
+  </div>
+
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (roles().length === 0) {
+      <div class="p-4 text-muted">No se encontraron roles en Firebase.</div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ID</th>
+              <th>Nombre</th>
+              <th>Descripción</th>
+              <th>Usuarios</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (role of roles(); track role.id) {
+              <tr>
+                <td>{{ role.id }}</td>
+                <td class="fw-semibold">{{ role.name || 'Sin nombre' }}</td>
+                <td>{{ role.description || '—' }}</td>
+                <td>{{ role.usersCount }}</td>
+                <td>
+                  <span class="badge" [class.bg-success]="isActiveStatus(role.status)" [class.bg-secondary]="!isActiveStatus(role.status)">
+                    {{ isActiveStatus(role.status) ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

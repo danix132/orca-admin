@@ -1,0 +1,19 @@
+.user-list {
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+
+    h2 {
+      margin: 0;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}

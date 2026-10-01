@@ -1,0 +1,153 @@
+<div class="page-content dashboard">
+  <!-- Header con saludo -->
+  <div class="dashboard__header">
+    <div>
+      <h1 class="dashboard__title">Dashboard</h1>
+      <p class="dashboard__subtitle">
+        <i class="bi bi-calendar3 me-2"></i>
+        {{ fechaActual | date:'EEEE, d \'de\' MMMM \'de\' yyyy':'es-MX' }}
+      </p>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="d-flex justify-content-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+    </div>
+  }
+
+  @if (resumen(); as r) {
+    <!-- ===== Sección: Resumen de Clientes ===== -->
+    <section class="dashboard__section">
+      <div class="section-header">
+        <div class="section-header__icon">
+          <i class="bi bi-people-fill"></i>
+        </div>
+        <div>
+          <h3 class="section-header__title">Resumen de Clientes</h3>
+          <p class="section-header__desc">Estado actual de la cartera de clientes</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid kpi-grid--5">
+        <app-kpi-card titulo="Con contrato" [valor]="r.clientesConContrato"
+          icono="bi-file-earmark-check" color="primary"></app-kpi-card>
+        <app-kpi-card titulo="Activos" [valor]="r.clientesActivos"
+          icono="bi-person-check" color="success"></app-kpi-card>
+        <app-kpi-card titulo="Suspendidos" [valor]="r.clientesSuspendidos"
+          icono="bi-person-x" color="warning"></app-kpi-card>
+        <app-kpi-card titulo="Pendientes pago" [valor]="r.pendientesPago"
+          icono="bi-clock-history" color="danger"></app-kpi-card>
+        <app-kpi-card titulo="Pendientes foto" [valor]="r.pendientesFotografia"
+          icono="bi-camera" color="info"></app-kpi-card>
+      </div>
+    </section>
+
+    <!-- ===== Sección: Atrasos ===== -->
+    <section class="dashboard__section">
+      <div class="section-header">
+        <div class="section-header__icon section-header__icon--warning">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+        </div>
+        <div>
+          <h3 class="section-header__title">Clientes con Atraso</h3>
+          <p class="section-header__desc">Monitoreo de pagos vencidos</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid kpi-grid--3">
+        <app-kpi-card titulo="1 mes de atraso" [valor]="r.atraso1Mes"
+          icono="bi-exclamation-circle" color="warning"
+          link="Ver clientes"></app-kpi-card>
+        <app-kpi-card titulo="2 meses de atraso" [valor]="r.atraso2Meses"
+          icono="bi-exclamation-triangle" color="danger"
+          link="Ver clientes"></app-kpi-card>
+        <app-kpi-card titulo="3+ meses de atraso" [valor]="r.atraso3Meses"
+          icono="bi-x-octagon" color="danger"
+          link="Ver clientes"></app-kpi-card>
+      </div>
+    </section>
+
+    <!-- ===== Sección: Financiero del Día ===== -->
+    <section class="dashboard__section">
+      <div class="section-header">
+        <div class="section-header__icon section-header__icon--success">
+          <i class="bi bi-cash-stack"></i>
+        </div>
+        <div>
+          <h3 class="section-header__title">Resumen Financiero del Día</h3>
+          <p class="section-header__desc">Ingresos y movimientos de hoy</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid kpi-grid--4">
+        <app-kpi-card titulo="Monto bruto" [valor]="r.montoDia"
+          icono="bi-cash-coin" color="primary" prefijo="$"></app-kpi-card>
+        <app-kpi-card titulo="Descuentos" [valor]="r.descuentoDia"
+          icono="bi-tag" color="info" prefijo="$"></app-kpi-card>
+        <app-kpi-card titulo="IVA recaudado" [valor]="r.ivaDia"
+          icono="bi-receipt" color="warning" prefijo="$"></app-kpi-card>
+        <app-kpi-card titulo="Total neto" [valor]="r.totalNetoDia"
+          icono="bi-wallet2" color="success" prefijo="$"></app-kpi-card>
+      </div>
+    </section>
+
+    <!-- ===== Sección: Accesos Rápidos ===== -->
+    <section class="dashboard__section">
+      <div class="section-header">
+        <div class="section-header__icon section-header__icon--primary">
+          <i class="bi bi-grid-3x3-gap-fill"></i>
+        </div>
+        <div>
+          <h3 class="section-header__title">Accesos Rápidos</h3>
+          <p class="section-header__desc">Navegación directa a módulos principales</p>
+        </div>
+      </div>
+
+      <div class="quick-links">
+        <a routerLink="/clientes" class="quick-link">
+          <div class="quick-link__icon">
+            <i class="bi bi-people-fill"></i>
+          </div>
+          <span class="quick-link__label">Clientes</span>
+          <i class="bi bi-arrow-right quick-link__arrow"></i>
+        </a>
+        <a routerLink="/pagos" class="quick-link">
+          <div class="quick-link__icon">
+            <i class="bi bi-credit-card-fill"></i>
+          </div>
+          <span class="quick-link__label">Pagos</span>
+          <i class="bi bi-arrow-right quick-link__arrow"></i>
+        </a>
+        <a routerLink="/contratos" class="quick-link">
+          <div class="quick-link__icon">
+            <i class="bi bi-file-earmark-text-fill"></i>
+          </div>
+          <span class="quick-link__label">Contratos</span>
+          <i class="bi bi-arrow-right quick-link__arrow"></i>
+        </a>
+        <a routerLink="/servicios" class="quick-link">
+          <div class="quick-link__icon">
+            <i class="bi bi-wifi"></i>
+          </div>
+          <span class="quick-link__label">Servicios</span>
+          <i class="bi bi-arrow-right quick-link__arrow"></i>
+        </a>
+        <a routerLink="/antenas" class="quick-link">
+          <div class="quick-link__icon">
+            <i class="bi bi-broadcast-pin"></i>
+          </div>
+          <span class="quick-link__label">Antenas</span>
+          <i class="bi bi-arrow-right quick-link__arrow"></i>
+        </a>
+        <a routerLink="/reportes/ingresos-mes" class="quick-link">
+          <div class="quick-link__icon">
+            <i class="bi bi-graph-up-arrow"></i>
+          </div>
+          <span class="quick-link__label">Reportes</span>
+          <i class="bi bi-arrow-right quick-link__arrow"></i>
+        </a>
+      </div>
+    </section>
+  }
+</div>

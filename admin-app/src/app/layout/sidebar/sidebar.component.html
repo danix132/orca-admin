@@ -1,0 +1,46 @@
+<aside class="sidebar">
+  <div class="sidebar__brand">
+    <div class="sidebar__logo">
+      <i class="bi bi-broadcast-pin"></i>
+    </div>
+    <div class="sidebar__brand-text">
+      <span class="sidebar__brand-name">ORCA</span>
+      <span class="sidebar__brand-sub">Comunicaciones</span>
+    </div>
+  </div>
+
+  <nav class="sidebar__nav">
+    @for (item of navItems(); track item.label) {
+      @if (!item.children) {
+        <a class="sidebar__link"
+           [routerLink]="item.route"
+           routerLinkActive="active"
+           [routerLinkActiveOptions]="{ exact: item.route === '/dashboard' }">
+          <i [class]="'bi sidebar__icon ' + item.icon"></i>
+          <span class="sidebar__label">{{ item.label }}</span>
+        </a>
+      } @else {
+        <button type="button" class="sidebar__link sidebar__link--parent"
+                (click)="toggleMenu(item.label)"
+                [class.sidebar__link--open]="isOpen(item.label)">
+          <i [class]="'bi sidebar__icon ' + item.icon"></i>
+          <span class="sidebar__label">{{ item.label }}</span>
+          <i class="bi bi-chevron-down sidebar__chevron" [class.open]="isOpen(item.label)"></i>
+        </button>
+        @if (isOpen(item.label)) {
+          <div class="sidebar__submenu">
+            @for (child of item.children; track child.route) {
+              <a class="sidebar__sublink"
+                 [routerLink]="child.route"
+                 routerLinkActive="active"
+                 [routerLinkActiveOptions]="{ exact: true }">
+                <i [class]="'bi sidebar__icon ' + child.icon"></i>
+                <span class="sidebar__label">{{ child.label }}</span>
+              </a>
+            }
+          </div>
+        }
+      }
+    }
+  </nav>
+</aside>

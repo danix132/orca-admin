@@ -1,0 +1,238 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Pagos</h2>
+      <span class="text-muted small">Registro y gestión de pagos</span>
+    </div>
+    <button class="btn btn-primary" (click)="openNew()">
+      <i class="bi bi-plus-lg me-1"></i>Nuevo +
+    </button>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card-container mb-3">
+    <div class="filter-header">
+      <i class="bi bi-funnel"></i>
+      <span class="filter-title">Buscar pago</span>
+    </div>
+    <form [formGroup]="filtroForm" (ngSubmit)="buscar()">
+      <div class="row g-3 align-items-end filter-grid">
+          <div class="col-12 col-md-3 d-flex flex-column gap-2">
+          <label class="filter-label mb-0" for="filtro-fecha-inicio">
+            <i class="bi bi-calendar-event me-1"></i>
+            Fecha inicio
+          </label>
+          <input id="filtro-fecha-inicio" type="date" class="form-control form-control-sm" formControlName="fechaInicio" aria-label="Fecha inicio" />
+        </div>
+        <div class="col-12 col-md-3 d-flex flex-column gap-2 position-relative">
+          <label class="filter-label mb-0" for="filtro-nombre">
+            <i class="bi bi-person me-1"></i>
+            Nombre
+          </label>
+          <input id="filtro-nombre" type="text" class="form-control form-control-sm" formControlName="nombre" placeholder="Buscar por nombre de cliente" aria-label="Buscar por nombre de cliente" autocomplete="off" (focus)="showDropdown.set(true)" (blur)="hideDropdownDelay()" />
+          @if (showDropdown()) {
+            <ul class="dropdown-menu w-100 shadow show" style="position: absolute; top: 100%; left: 0; z-index: 1050; max-height: 300px; overflow-y: auto; margin-top: 2px;">
+              <li><a class="dropdown-item text-muted py-2" style="cursor: pointer;" (click)="seleccionarCliente('')"><i class="bi bi-people me-2"></i>Todos los clientes</a></li>
+              <li><hr class="dropdown-divider"></li>
+              @for (nombre of sugerencias(); track nombre) {
+                <li><a class="dropdown-item py-2" style="cursor: pointer;" (click)="seleccionarCliente(nombre)">{{nombre}}</a></li>
+              }
+              @if (sugerencias().length === 0) {
+                <li><a class="dropdown-item text-muted disabled">No se encontraron clientes</a></li>
+              }
+            </ul>
+          }
+        </div>
+        <div class="col-12 col-md-2 d-flex flex-column gap-2">
+          <label class="filter-label mb-0" for="filtro-mes">
+            <i class="bi bi-calendar3 me-1"></i>
+            Mes
+          </label>
+          <select id="filtro-mes" class="form-select form-select-sm" formControlName="mes" aria-label="Filtro mes">
+            <option value="">Todos</option>
+            @for (m of meses; track m) { <option [value]="m">{{ m }}</option> }
+          </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex flex-column gap-2">
+          <label class="filter-label mb-0" for="filtro-anio">
+            <i class="bi bi-calendar2 me-1"></i>
+            Año
+          </label>
+          <select id="filtro-anio" class="form-select form-select-sm" formControlName="anio" aria-label="Filtro año">
+            <option value="">Todos</option>
+            @for (a of aniosDisponibles; track a) { <option [value]="a">{{ a }}</option> }
+          </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2 filter-actions">
+          <button type="submit" class="btn btn-primary btn-sm flex-fill">
+            <i class="bi bi-search me-1"></i>Buscar
+          </button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="limpiar()" title="Limpiar filtros" aria-label="Limpiar filtros">
+            <i class="bi bi-x-circle"></i>
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Tabla -->
+  <div class="table-container">
+    <div class="table-header">
+      <span class="table-title">Pagos más recientes</span>
+      <span class="table-subtitle">Listado actualizado de los últimos movimientos</span>
+    </div>
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (paginados.length === 0) {
+      <app-empty-state icon="bi-credit-card" title="Sin pagos" message="No hay pagos registrados."></app-empty-state>
+    } @else {
+      <div class="table-wrapper">
+        <table class="payments-table">
+          <thead>
+            <tr>
+              <th data-w="50">#</th>
+              <th data-w="180">Cliente</th>
+              <th data-w="200">Antena - Sectorial</th>
+              <th data-w="110">No. Antena</th>
+              <th data-w="100">Monto</th>
+              <th data-w="100">Desc.</th>
+              <th data-w="90">IVA</th>
+              <th data-w="110">Total</th>
+              <th data-w="120">Mes</th>
+              <th data-w="140">Forma pago</th>
+              <th data-w="120">Fecha pago</th>
+              <th data-w="100">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of paginados; track p.id; let i = $index) {
+              <tr>
+                <td data-w="50">{{ (currentPage() - 1) * pageSize + i + 1 }}</td>
+                <td data-w="180">{{ p.clienteNombre }}</td>
+                <td data-w="200">{{ p.antenaSectorial }}</td>
+                <td data-w="110"><span class="badge bg-secondary">{{ p.numeroAntena }}</span></td>
+                <td data-w="100">${{ p.monto | number:'1.2-2' }}</td>
+                <td data-w="100"><span class="discount">-${{ p.descuento | number:'1.2-2' }}</span></td>
+                <td data-w="90"><span class="tax">${{ p.iva | number:'1.2-2' }}</span></td>
+                <td data-w="110">${{ p.total | number:'1.2-2' }}</td>
+                <td data-w="120">{{ p.mes }} {{ p.anio }}</td>
+                <td data-w="140"><span class="badge bg-info text-dark">{{ p.formaPago }}</span></td>
+                <td data-w="120">{{ p.fechaPago | date:'dd/MM/yyyy HH:mm:ss' }}</td>
+                <td data-w="100">
+                  <app-action-dropdown [actions]="dropdownActions" (actionClick)="onAction($event, p)"></app-action-dropdown>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-center px-2 pb-2">
+        <small class="text-muted">{{ filtrados().length }} registros</small>
+        <app-pagination [totalItems]="filtrados().length" [pageSize]="pageSize"
+                        [currentPage]="currentPage()" (pageChange)="currentPage.set($event)"></app-pagination>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Modal registro pago -->
+<app-modal [visible]="showModal()" [title]="editingId() ? 'Editar Pago' : 'Nuevo Pago'"
+           (closed)="showModal.set(false)">
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <div class="row g-3">
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="contrato-select">Seleccione contrato <span class="text-danger">*</span></label>
+        <select id="contrato-select" class="form-select" formControlName="contratoId"
+          [class.is-invalid]="hasError('contratoId','min')" aria-required="true">
+          <option [value]="0">-- Seleccione --</option>
+          @for (c of contratos(); track c.id) {
+            <option [value]="c.id">{{ c.clienteNombre }} - {{ c.servicioNombre }} ({{ c.numeroContrato }})</option>
+          }
+        </select>
+        <div class="invalid-feedback">El contrato es requerido.</div>
+        @if (ultimoPagoInfo()) {
+          <div class="alert alert-info mt-2 mb-0 py-2 px-3 d-flex align-items-center info-sm">
+            <i class="bi bi-info-circle me-2"></i>
+            <span>{{ ultimoPagoInfo() }}</span>
+          </div>
+        }
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="mes-pago-select">Mes de pago <span class="text-danger">*</span></label>
+        <select id="mes-pago-select" class="form-select" formControlName="mes" [class.is-invalid]="hasError('mes','required')" aria-required="true">
+          <option value="">-- Seleccione --</option>
+          @for (m of meses; track m) { <option [value]="m">{{ m }}</option> }
+        </select>
+        <div class="invalid-feedback">El mes es requerido.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="anio-pago-select">Año <span class="text-danger">*</span></label>
+        <select id="anio-pago-select" class="form-select" formControlName="anio" aria-required="true" title="Año de pago">
+          @for (a of aniosDisponibles; track a) { <option [value]="a">{{ a }}</option> }
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="fechaPago-input">Fecha de pago <span class="text-danger">*</span></label>
+        <input id="fechaPago-input" type="date" class="form-control" formControlName="fechaPago"
+               [class.is-invalid]="hasError('fechaPago','required')" aria-required="true" />
+        <div class="invalid-feedback">La fecha es requerida.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="formaPago-select">Forma de pago <span class="text-danger">*</span></label>
+        <select id="formaPago-select" class="form-select" formControlName="formaPago"
+                [class.is-invalid]="hasError('formaPago','required')" aria-required="true">
+          <option value="">-- Seleccione --</option>
+          @for (f of formasPago; track f) { <option [value]="f">{{ f }}</option> }
+        </select>
+        <div class="invalid-feedback">La forma de pago es requerida.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="monto-input">Monto <span class="text-danger">*</span></label>
+        <div class="input-group">
+          <span class="input-group-text">$</span>
+          <input id="monto-input" type="number" class="form-control" formControlName="monto" min="0" step="0.01"
+                 [class.is-invalid]="hasError('monto','min')" aria-required="true" />
+          <div class="invalid-feedback">Ingrese un monto válido.</div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="descuento-input">Descuento</label>
+        <div class="input-group">
+          <span class="input-group-text">$</span>
+          <input id="descuento-input" type="number" class="form-control" formControlName="descuento" min="0" step="0.01" />
+        </div>
+      </div>
+      <div class="col-md-6">
+        <app-toggle-switch formControlName="incluirIva" label="Incluir IVA (16%)" switchId="incluirIva"></app-toggle-switch>
+      </div>
+      <div class="col-md-12">
+        <div class="total-panel">
+          <div class="d-flex justify-content-between">
+            <span>Subtotal:</span><span>${{ (form.value.monto ?? 0) - (form.value.descuento ?? 0) | number:'1.2-2' }}</span>
+          </div>
+          <div class="d-flex justify-content-between">
+            <span>IVA (16%):</span><span>${{ calculado.iva | number:'1.2-2' }}</span>
+          </div>
+          <div class="d-flex justify-content-between fw-bold total-panel__total">
+            <span>TOTAL:</span><span>${{ calculado.total | number:'1.2-2' }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="observaciones-pago">Observaciones</label>
+        <textarea id="observaciones-pago" class="form-control" formControlName="observaciones" rows="2"></textarea>
+      </div>
+    </div>
+    <div class="d-flex gap-2 justify-content-end mt-4">
+      <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Guardar</button>
+    </div>
+  </form>
+</app-modal>
+
+<app-confirm-dialog [visible]="showConfirm()"
+                    message="¿Eliminar este pago?"
+                    (confirmed)="confirmDelete()"
+                    (cancelled)="showConfirm.set(false)"></app-confirm-dialog>

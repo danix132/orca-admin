@@ -1,0 +1,177 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Contratos</h2>
+      <span class="text-muted small">Gestión de contratos de servicios</span>
+    </div>
+    <button class="btn btn-primary" (click)="openNew()">
+      <i class="bi bi-plus-lg me-1"></i>Nuevo +
+    </button>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card-container mb-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label small">Buscar cliente / contrato</label>
+        <input type="text" class="form-control form-control-sm" placeholder="Nombre o número de contrato..."
+               [(ngModel)]="filtroSearch" (input)="aplicarFiltro()" />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Status</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtroStatus" (change)="aplicarFiltro()" aria-label="Filtro de status">
+          <option value="">Todos</option>
+          @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <button class="btn btn-outline-secondary btn-sm" (click)="filtroSearch=''; filtroStatus=''; aplicarFiltro()">
+          <i class="bi bi-x-circle me-1"></i>Limpiar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabla -->
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (paginados.length === 0) {
+      <app-empty-state icon="bi-file-text" title="Sin contratos" message="No hay contratos registrados."></app-empty-state>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>No. Contrato</th><th>Cliente</th><th>Servicio</th>
+              <th>Antena</th><th>Sectorial</th><th>Precio</th>
+              <th>Día cobro</th><th>Inicio</th><th>Status</th>
+              <th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of paginados; track c.id) {
+              <tr>
+                <td class="fw-semibold text-primary">{{ c.numeroContrato }}</td>
+                <td>{{ getClienteNombre(c.clienteId) }}</td>
+                <td>{{ getServicioNombre(c.servicioId) }}</td>
+                <td class="small">{{ c.antenaNombre || getAntenaNombre(c.antenaId) }}</td>
+                <td class="small">{{ c.sectorialNombre || getSectorialNombre(c.sectorialId, c.antenaId) }}</td>
+                <td>${{ c.precio | number:'1.2-2' }}</td>
+                <td class="text-center">{{ c.diaCobro }}</td>
+                  <td class="small">{{ c.fechaInicio | date:'dd/MM/yyyy' }}</td>
+                <td><span class="badge {{ statusClass(c.status) }}">{{ c.status }}</span></td>
+                <td class="text-end">
+                  <app-action-dropdown (actionClick)="onAction($event, c)"></app-action-dropdown>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-center px-2 pb-2">
+        <small class="text-muted">{{ filtrados().length }} registros</small>
+        <app-pagination [totalItems]="filtrados().length" [pageSize]="pageSize"
+                        [currentPage]="currentPage()" (pageChange)="currentPage.set($event)"></app-pagination>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Modal -->
+<app-modal [visible]="showModal()" [title]="editingId() ? 'Editar Contrato' : 'Nuevo Contrato'"
+           (closed)="showModal.set(false)">
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <div class="row g-3">
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="cliente-select">Cliente <span class="text-danger">*</span></label>
+        <select id="cliente-select" class="form-select" formControlName="clienteId"
+          [class.is-invalid]="hasError('clienteId','min')" aria-required="true">
+          <option [value]="0">-- Seleccione --</option>
+          @for (c of clientes(); track c.id) { <option [value]="c.id">{{ c.nombre }} {{ c.apellidos }}</option> }
+        </select>
+        <div class="invalid-feedback">Seleccione un cliente.</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="servicio-select">Servicio <span class="text-danger">*</span></label>
+        <select id="servicio-select" class="form-select" formControlName="servicioId"
+          [class.is-invalid]="hasError('servicioId','min')" aria-required="true">
+          <option [value]="0">-- Seleccione --</option>
+          @for (s of servicios(); track s.id) { <option [value]="s.id">{{ s.nombre }} - ${{ s.precio }}/mo</option> }
+        </select>
+        <div class="invalid-feedback">Seleccione un servicio.</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="precio-input">Precio mensual <span class="text-danger">*</span></label>
+        <div class="input-group">
+          <span class="input-group-text">$</span>
+          <input id="precio-input" type="number" class="form-control" formControlName="precio" min="0" step="0.01" aria-required="true" />
+        </div>
+        <div class="invalid-feedback">Precio inválido.</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="antena-select">Antena <span class="text-danger">*</span></label>
+        <select id="antena-select" class="form-select" formControlName="antenaId"
+          [class.is-invalid]="hasError('antenaId','min')" aria-required="true">
+          <option [value]="0">-- Seleccione --</option>
+          @for (a of antenas(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
+        </select>
+        <div class="invalid-feedback">Seleccione una antena.</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="sectorial-select">Sectorial <span class="text-danger">*</span></label>
+        <select id="sectorial-select" class="form-select" formControlName="sectorialId"
+          [class.is-invalid]="hasError('sectorialId','min')" aria-required="true">
+          <option [value]="0">-- Seleccione --</option>
+          @for (s of sectorialsFiltered(); track s.id) { <option [value]="s.id">{{ s.nombre }} ({{ s.antenaNombre || s.antena || s.name || '' }})</option> }
+        </select>
+        <div class="invalid-feedback">Seleccione una sectorial.</div>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="diaCobro-input">Día de cobro <span class="text-danger">*</span></label>
+        <input id="diaCobro-input" type="number" class="form-control" formControlName="diaCobro" min="1" max="31"
+               [class.is-invalid]="hasError('diaCobro','min') || hasError('diaCobro','max')" aria-required="true" />
+        <div class="invalid-feedback">Día inválido (1–31).</div>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="fechaInicio-input">Fecha inicio <span class="text-danger">*</span></label>
+        <input id="fechaInicio-input" type="date" class="form-control" formControlName="fechaInicio"
+               [class.is-invalid]="hasError('fechaInicio','required')" aria-required="true" />
+        <div class="invalid-feedback">Requerido.</div>
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="fechaFin-input">Fecha fin</label>
+        <input id="fechaFin-input" type="date" class="form-control" formControlName="fechaFin" />
+      </div>
+
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="status-select">Status</label>
+        <select id="status-select" class="form-select" formControlName="status">
+          @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+        </select>
+      </div>
+
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="observaciones-text">Observaciones</label>
+        <textarea id="observaciones-text" class="form-control" formControlName="observaciones" rows="2"></textarea>
+      </div>
+
+    </div>
+    <div class="d-flex gap-2 justify-content-end mt-4">
+      <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Guardar</button>
+    </div>
+  </form>
+</app-modal>
+
+<app-confirm-dialog [visible]="showConfirm()" message="¿Eliminar este contrato?"
+                    (confirmed)="confirmDelete()" (cancelled)="showConfirm.set(false)"></app-confirm-dialog>

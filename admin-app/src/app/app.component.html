@@ -1,0 +1,7 @@
+﻿<router-outlet></router-outlet>
+
+@for (n of notifications.notifications(); track n.id) {
+  <div class="toast toast--{{ n.type }}" (click)="notifications.dismiss(n.id)">
+    {{ n.message }}
+  </div>
+}

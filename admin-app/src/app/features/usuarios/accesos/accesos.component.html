@@ -1,0 +1,228 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Usuarios y Accesos</h2>
+      <span class="text-muted small">Gestión de usuarios del sistema administrativo</span>
+    </div>
+    <button class="btn btn-primary" (click)="openNew()">
+      <i class="bi bi-person-plus me-1"></i>Nuevo usuario
+    </button>
+  </div>
+
+  <!-- Lista de usuarios -->
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (paginados.length === 0) {
+      <app-empty-state icon="bi-people" title="Sin usuarios" message="No hay usuarios registrados."></app-empty-state>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Usuario</th><th>Email</th><th>Rol</th><th>Módulos</th><th>Status</th><th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of paginados; track u.id) {
+              <tr>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="user-avatar">{{ u.nombre[0] }}{{ u.apellidos[0] }}</div>
+                    <div>
+                      <div class="fw-semibold">{{ u.nombre }} {{ u.apellidos }}</div>
+                      @if (u.telefono) { <small class="text-muted">{{ u.telefono }}</small> }
+                    </div>
+                  </div>
+                </td>
+                <td>{{ u.email }}</td>
+                <td><span class="badge bg-primary">{{ u.rol }}</span></td>
+                <td>
+                  <div class="d-flex flex-wrap gap-1">
+                    @for (p of u.permisos.slice(0,3); track p.modulo) {
+                      <span class="badge bg-secondary">{{ p.modulo }}</span>
+                    }
+                    @if (u.permisos.length > 3) {
+                      <span class="badge bg-light text-dark">+{{ u.permisos.length - 3 }}</span>
+                    }
+                  </div>
+                </td>
+                <td><app-status-badge [activo]="u.activo"></app-status-badge></td>
+                <td class="text-end">
+                  <app-action-dropdown (actionClick)="onAction($event, u)"></app-action-dropdown>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="px-2 pb-2">
+        <app-pagination [totalItems]="usuarios().length" [pageSize]="pageSize"
+                        [currentPage]="currentPage()" (pageChange)="currentPage.set($event)"></app-pagination>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Wizard overlay -->
+@if (showWizard()) {
+  <div class="wizard-overlay" (click)="showWizard.set(false)">
+    <div class="wizard-dialog" (click)="$event.stopPropagation()">
+      <div class="wizard-header">
+        <h5 class="mb-0">{{ editingId() ? 'Editar Usuario' : 'Nuevo Usuario' }}</h5>
+        <button class="btn-close" (click)="showWizard.set(false)" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="wizard-body">
+        <app-wizard-steps [steps]="wizardStepLabels" [currentStep]="wizardStep()"></app-wizard-steps>
+
+        <!-- PASO 1: Datos personales -->
+        @if (wizardStep() === 1) {
+          <form [formGroup]="step1" class="row g-3 mt-2">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="nombre-input">Nombre <span class="text-danger">*</span></label>
+              <input id="nombre-input" type="text" class="form-control" formControlName="nombre"
+                     [class.is-invalid]="hasError(step1, 'nombre', 'required')" aria-required="true" />
+              <div class="invalid-feedback">Requerido.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="apellidos-input">Apellidos <span class="text-danger">*</span></label>
+              <input id="apellidos-input" type="text" class="form-control" formControlName="apellidos"
+                     [class.is-invalid]="hasError(step1, 'apellidos', 'required')" aria-required="true" />
+              <div class="invalid-feedback">Requerido.</div>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label fw-semibold" for="email-input">Email <span class="text-danger">*</span></label>
+              <input id="email-input" type="email" class="form-control" formControlName="email"
+                     [class.is-invalid]="hasError(step1, 'email', 'email') || hasError(step1, 'email', 'required')" aria-required="true" />
+              <div class="invalid-feedback">Email inválido.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" for="rol-select">Rol <span class="text-danger">*</span></label>
+              <select id="rol-select" class="form-select" formControlName="rol" aria-required="true" aria-label="Selector de rol">
+                @for (r of roles; track r) { <option [value]="r">{{ r }}</option> }
+              </select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label fw-semibold" for="password-input">Contraseña <span class="text-danger">*</span></label>
+              <input id="password-input" type="password" class="form-control" formControlName="password"
+                     [class.is-invalid]="hasError(step1, 'password', 'minlength') || hasError(step1, 'password', 'required')" aria-required="true" />
+              <div class="invalid-feedback">Mínimo 8 caracteres.</div>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+              <app-toggle-switch formControlName="activo" label="Usuario activo" switchId="usuarioActivo"></app-toggle-switch>
+            </div>
+          </form>
+        }
+
+        <!-- PASO 2: Módulos -->
+        @if (wizardStep() === 2) {
+          <div class="mt-3">
+            <p class="text-muted small">Seleccione los módulos a los que tendrá acceso este usuario:</p>
+            <div class="modules-grid">
+              @for (m of modulosDisponibles; track m) {
+                 <div class="module-card" role="button" tabindex="0" [attr.aria-label]="'Módulo ' + m"
+                   [attr.aria-pressed]="modulosSeleccionados().includes(m)"
+                     [class.module-card--selected]="modulosSeleccionados().includes(m)"
+                     (click)="toggleModulo(m)"
+                     (keydown.enter)="toggleModulo(m)" (keydown.space)="toggleModulo(m); $event.preventDefault()">
+                  <i class="bi bi-grid module-card__icon"></i>
+                  <span>{{ m }}</span>
+                  @if (modulosSeleccionados().includes(m)) {
+                    <i class="bi bi-check-circle-fill text-primary ms-auto"></i>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- PASO 3: Permisos por módulo -->
+        @if (wizardStep() === 3) {
+          <div class="mt-3">
+            @if (modulosSeleccionados().length === 0) {
+              <p class="text-muted text-center py-3">No hay módulos seleccionados. Regresa al paso anterior.</p>
+            } @else {
+              <table class="table table-bordered align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Módulo</th>
+                    <th class="text-center">Ver</th>
+                    <th class="text-center">Crear</th>
+                    <th class="text-center">Editar</th>
+                    <th class="text-center">Eliminar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of modulosSeleccionados(); track m) {
+                    <tr>
+                      <td class="fw-semibold">{{ m }}</td>
+                        @for (col of permisosCols; track col) {
+                        <td class="text-center">
+                               <label class="visually-hidden" [attr.for]="'permiso-' + m + '-' + col">Permiso {{ col }} para {{ m }}</label>
+                               <input id="permiso-{{ m }}-{{ col }}" type="checkbox" class="form-check-input"
+                                 [checked]="getPermisoValue(m, col)"
+                                 (change)="togglePermiso(m, col)"
+                                 [attr.aria-label]="'Permiso ' + col + ' para ' + m"
+                                 [attr.title]="'Permiso ' + col + ' para ' + m"
+                                 [attr.placeholder]="'Permiso ' + col + ' para ' + m" />
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </div>
+        }
+
+        <!-- PASO 4: Info adicional -->
+        @if (wizardStep() === 4) {
+          <form [formGroup]="step4" class="row g-3 mt-2">
+            <div class="col-md-6">
+                <label class="form-label fw-semibold" for="usuario-telefono">Teléfono</label>
+                <input id="usuario-telefono" type="tel" class="form-control" formControlName="telefono" placeholder="+52 999 000 0000" title="Teléfono" aria-label="Teléfono" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="usuario-foto">URL foto / avatar</label>
+                <input id="usuario-foto" type="url" class="form-control" formControlName="foto" placeholder="https://..." title="URL de foto" aria-label="URL de foto" />
+              </div>
+              <div class="col-md-12">
+                <label class="form-label fw-semibold" for="usuario-notas">Notas internas</label>
+                <textarea id="usuario-notas" class="form-control" formControlName="notas" rows="3" placeholder="Observaciones sobre este usuario..." title="Notas internas" aria-label="Notas internas"></textarea>
+              </div>
+            <div class="col-md-12">
+              <div class="alert alert-info d-flex align-items-center gap-2 py-2">
+                <i class="bi bi-info-circle"></i>
+                <span class="small">Revise la información antes de guardar. Presione "Guardar" para finalizar.</span>
+              </div>
+            </div>
+          </form>
+        }
+      </div>
+
+      <div class="wizard-footer">
+        <button class="btn btn-outline-secondary" [disabled]="wizardStep() === 1" (click)="prevStep()">
+          <i class="bi bi-arrow-left me-1"></i>Anterior
+        </button>
+        <div class="d-flex gap-2">
+          <button class="btn btn-light" (click)="showWizard.set(false)">Cancelar</button>
+          @if (wizardStep() < totalSteps) {
+            <button class="btn btn-primary" (click)="nextStep()">
+              Siguiente<i class="bi bi-arrow-right ms-1"></i>
+            </button>
+          } @else {
+            <button class="btn btn-success" (click)="save()">
+              <i class="bi bi-check-lg me-1"></i>Guardar usuario
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<app-confirm-dialog [visible]="showConfirm()" message="¿Eliminar este usuario?"
+                    (confirmed)="confirmDelete()" (cancelled)="showConfirm.set(false)"></app-confirm-dialog>

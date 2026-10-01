@@ -1,0 +1,335 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Clientes</h2>
+      <span class="text-muted small">Gestión de clientes del sistema</span>
+    </div>
+    <button class="btn btn-primary" (click)="openNew()">
+      <i class="bi bi-plus-lg me-1"></i>Nuevo +
+    </button>
+  </div>
+
+  <!-- Buscador -->
+  <div class="card-container mb-3">
+    <div class="input-group search-max-w">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input id="cliente-search" type="text" class="form-control" placeholder="Buscar cliente..."
+             (input)="onSearch($event)" aria-label="Buscar cliente" />
+    </div>
+  </div>
+
+  <!-- Tabla -->
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else if (paginados.length === 0) {
+      <app-empty-state icon="bi-people" title="Sin clientes" message="No hay clientes registrados."></app-empty-state>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Nombre</th>
+              <th>Teléfono</th>
+              <th>Dirección</th>
+              <th>Contrato</th>
+              <th>Tipo</th>
+              <th class="text-center">Documentos</th>
+              <th class="text-center">Ubicación</th>
+              <th>Status</th>
+              <th class="text-end">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of paginados; track c.id; let i = $index) {
+              <tr>
+                <td class="text-muted small">{{ (currentPage() - 1) * pageSize + i + 1 }}</td>
+                <td>
+                  <div class="fw-semibold">{{ c.nombre }} {{ c.apellidos }}</div>
+                  <div class="text-muted small">{{ c.comunidad }}</div>
+                </td>
+                <td>{{ c.telefono || '-' }}</td>
+                <td class="text-muted small">{{ c.direccion }}</td>
+                <td>
+                  @if (c.tieneContrato) {
+                    <span class="badge bg-primary">Con contrato</span>
+                  } @else {
+                    <span class="badge bg-secondary">Sin contrato</span>
+                  }
+                </td>
+                <td><span class="badge bg-info text-dark">{{ c.tipo }}</span></td>
+                <td class="text-center">
+                  <div class="d-flex align-items-center justify-content-center gap-2">
+                    @if (c.fotoCasaUrl) {
+                      <button class="btn btn-sm btn-link text-primary p-0" 
+                              (click)="verDocumento(c, 'casa')" title="Foto de la casa">
+                        <i class="bi bi-house-fill fs-5"></i>
+                      </button>
+                    }
+                    @if (c.reciboUrl) {
+                      <button class="btn btn-sm btn-link text-warning p-0" 
+                              (click)="verDocumento(c, 'recibo')" title="Comprobante de domicilio">
+                        <i class="bi bi-receipt fs-5"></i>
+                      </button>
+                    }
+                    @if (c.ineFrenteUrl) {
+                      <button class="btn btn-sm btn-link text-info p-0" 
+                              (click)="verDocumento(c, 'ine1')" title="INE (Frente)">
+                        <i class="bi bi-person-vcard fs-5"></i>
+                      </button>
+                    }
+                    @if (c.ineReversoUrl) {
+                      <button class="btn btn-sm btn-link text-info p-0" 
+                              (click)="verDocumento(c, 'ine2')" title="INE (Reverso)">
+                        <i class="bi bi-person-vcard-fill fs-5"></i>
+                      </button>
+                    }
+                    @if (!c.fotoCasaUrl && !c.reciboUrl && !c.ineFrenteUrl && !c.ineReversoUrl) {
+                      <span class="text-muted small">Sin docs</span>
+                    }
+                  </div>
+                </td>
+                <td class="text-center">
+                  @if (c.latitud && c.longitud) {
+                    <button class="btn btn-sm btn-link text-success p-0" 
+                            (click)="verUbicacion(c)"
+                            title="Ver ubicación en el mapa">
+                      <i class="bi bi-geo-alt-fill fs-5"></i>
+                    </button>
+                  } @else {
+                    <span class="text-muted small">-</span>
+                  }
+                </td>
+                <td>
+                  <app-status-badge [activo]="c.activo"></app-status-badge>
+                </td>
+                <td class="text-end">
+                  <app-action-dropdown (actionClick)="onAction($event, c)"></app-action-dropdown>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-center px-2 pb-2">
+        <small class="text-muted">{{ filtrados().length }} registros</small>
+        <app-pagination [totalItems]="filtrados().length" [pageSize]="pageSize"
+                        [currentPage]="currentPage()" (pageChange)="currentPage.set($event)"></app-pagination>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Modal -->
+<app-modal [visible]="showModal()" [title]="editingId() ? 'Editar Cliente' : 'Nuevo Cliente'"
+           (closed)="showModal.set(false)">
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="cliente-nombre">Nombre <span class="text-danger">*</span></label>
+        <input id="cliente-nombre" type="text" class="form-control" formControlName="nombre"
+               [class.is-invalid]="hasError('nombre','required')" aria-required="true" />
+        <div class="invalid-feedback">Campo requerido.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="cliente-apellidos">Apellidos <span class="text-danger">*</span></label>
+        <input id="cliente-apellidos" type="text" class="form-control" formControlName="apellidos"
+               [class.is-invalid]="hasError('apellidos','required')" aria-required="true" />
+        <div class="invalid-feedback">Campo requerido.</div>
+      </div>
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="cliente-direccion">Dirección <span class="text-danger">*</span></label>
+        <input id="cliente-direccion" type="text" class="form-control" formControlName="direccion"
+               [class.is-invalid]="hasError('direccion','required')" aria-required="true" />
+        <div class="invalid-feedback">Campo requerido.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="cliente-comunidad">Comunidad <span class="text-danger">*</span></label>
+        <input id="cliente-comunidad" type="text" class="form-control" formControlName="comunidad"
+               [class.is-invalid]="hasError('comunidad','required')" aria-required="true" />
+        <div class="invalid-feedback">Campo requerido.</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="cliente-telefono">Teléfono</label>
+        <input id="cliente-telefono" type="tel" class="form-control" formControlName="telefono" aria-label="Teléfono" />
+      </div>
+      <div class="col-md-6">
+        <app-toggle-switch formControlName="activo" label="Activo" switchId="activo"></app-toggle-switch>
+      </div>
+
+      <!-- Sección de documentos -->
+      <div class="col-12 mt-3">
+        <h6 class="fw-semibold mb-3 border-bottom pb-2">Documentos</h6>
+      </div>
+
+      <!-- INE Frente -->
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">INE (Frente)</label>
+         <input id="ine-frente" type="file" class="form-control" accept="image/*" 
+           (change)="onFileSelect($event, 'ineFrente')" #ineFrenteInput aria-label="INE frente" />
+        @if (ineFrentePreview()) {
+          <div class="mt-2 position-relative">
+                <img [src]="ineFrentePreview()" alt="INE Frente" class="img-thumbnail preview-image">
+                <button type="button" class="btn btn-sm btn-danger remove-image-btn"
+                  title="Eliminar imagen" aria-label="Eliminar INE frente"
+                  (click)="removeFile('ineFrente'); ineFrenteInput.value = ''">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- INE Reverso -->
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">INE (Reverso)</label>
+         <input id="ine-reverso" type="file" class="form-control" accept="image/*" 
+           (change)="onFileSelect($event, 'ineReverso')" #ineReversoInput aria-label="INE reverso" />
+        @if (ineReversoPreview()) {
+          <div class="mt-2 position-relative">
+                <img [src]="ineReversoPreview()" alt="INE Reverso" class="img-thumbnail preview-image">
+                <button type="button" class="btn btn-sm btn-danger remove-image-btn"
+                  title="Eliminar imagen" aria-label="Eliminar INE reverso"
+                  (click)="removeFile('ineReverso'); ineReversoInput.value = ''">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- Foto de la Casa -->
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Foto de la Casa</label>
+         <input id="foto-casa" type="file" class="form-control" accept="image/*" 
+           (change)="onFileSelect($event, 'fotoCasa')" #fotoCasaInput aria-label="Foto de la casa" />
+        @if (fotoCasaPreview()) {
+          <div class="mt-2 position-relative">
+                <img [src]="fotoCasaPreview()" alt="Foto Casa" class="img-thumbnail preview-image">
+                <button type="button" class="btn btn-sm btn-danger remove-image-btn"
+                  title="Eliminar imagen" aria-label="Eliminar foto de la casa"
+                  (click)="removeFile('fotoCasa'); fotoCasaInput.value = ''">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- Recibo de Luz -->
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Comprobante de Luz</label>
+         <input id="recibo-luz" type="file" class="form-control" accept="image/*" 
+           (change)="onFileSelect($event, 'reciboLuz')" #reciboLuzInput aria-label="Comprobante de luz" />
+        @if (reciboLuzPreview()) {
+          <div class="mt-2 position-relative">
+                <img [src]="reciboLuzPreview()" alt="Recibo Luz" class="img-thumbnail preview-image">
+                <button type="button" class="btn btn-sm btn-danger remove-image-btn"
+                  title="Eliminar imagen" aria-label="Eliminar recibo de luz"
+                  (click)="removeFile('reciboLuz'); reciboLuzInput.value = ''">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- Mapa de Ubicación -->
+      <div class="col-12">
+        <label class="form-label fw-semibold">Ubicación en el Mapa</label>
+        <p class="text-muted small mb-2">Haz clic en el mapa para seleccionar la ubicación exacta del cliente</p>
+        @if (showModal()) {
+          <app-map-picker 
+            [latitude]="selectedLat()" 
+            [longitude]="selectedLng()"
+            (locationChange)="onLocationChange($event)">
+          </app-map-picker>
+        }
+      </div>
+
+      <!-- Coordenadas Manuales -->
+      <div class="col-12">
+        <label class="form-label fw-semibold">Coordenadas (Latitud, Longitud)</label>
+        <input type="text" 
+               class="form-control" 
+               [value]="getCoordinatesString()"
+               (input)="onCoordinatesChange($event)"
+               placeholder="Ej: 26.071550520419915, -108.7742238567182 o 26°04'31.1&quot;N 108°46'08.8&quot;W" />
+        <small class="text-muted">Formatos soportados: Decimal (lat, lng) o DMS (26°04'31.1"N 108°46'08.8"W)</small>
+      </div>
+    </div>
+    <div class="d-flex gap-2 justify-content-end mt-4">
+      <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Guardar</button>
+    </div>
+  </form>
+</app-modal>
+
+<!-- Confirm Delete -->
+<app-confirm-dialog [visible]="showConfirm()"
+                    message="¿Estás seguro que deseas eliminar este cliente?"
+                    (confirmed)="confirmDelete()"
+                    (cancelled)="showConfirm.set(false)"></app-confirm-dialog>
+
+<!-- Modal Visor de Documentos -->
+<app-modal [visible]="showDocsModal()" 
+           [title]="docActualTitulo() + ' - ' + (clienteActual()?.nombre || '') + ' ' + (clienteActual()?.apellidos || '')"
+           [width]="'700px'"
+           (closed)="showDocsModal.set(false)">
+  <div class="text-center">
+    @if (docActualUrl()) {
+      <img [src]="docActualUrl()" 
+           alt="Documento del cliente" 
+           class="img-fluid rounded shadow-sm img-max-500">
+    } @else {
+      <p class="text-muted">No hay imagen disponible</p>
+    }
+  </div>
+  <div class="d-flex gap-2 justify-content-center mt-3">
+    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="copiarFoto()">
+      <i class="bi bi-clipboard me-1"></i>Copiar URL
+    </button>
+  </div>
+</app-modal>
+
+<!-- Modal Ubicación -->
+<app-modal [visible]="showUbicacionModal()" 
+           [title]="'Ubicación - ' + (clienteActual()?.nombre || '') + ' ' + (clienteActual()?.apellidos || '')"
+           [width]="'700px'"
+           (closed)="showUbicacionModal.set(false)">
+  <div>
+    <div class="mb-3">
+      <p class="mb-2"><strong>Dirección:</strong> {{ clienteActual()?.direccion }}</p>
+      <p class="mb-2"><strong>Comunidad:</strong> {{ clienteActual()?.comunidad }}</p>
+      <p class="mb-2 text-muted small">
+        <i class="bi bi-geo-alt-fill"></i>
+        Lat: {{ clienteActual()?.latitud?.toFixed(6) }}, Lng: {{ clienteActual()?.longitud?.toFixed(6) }}
+      </p>
+      <div class="d-flex gap-2">
+        <a [href]="'https://www.google.com/maps?q=' + clienteActual()?.latitud + ',' + clienteActual()?.longitud"
+           target="_blank"
+           class="btn btn-sm btn-primary">
+          <i class="bi bi-google me-1"></i>
+          Abrir en Google Maps
+        </a>
+        <a [href]="'https://www.google.com/maps/dir/?api=1&destination=' + clienteActual()?.latitud + ',' + clienteActual()?.longitud"
+           target="_blank"
+           class="btn btn-sm btn-outline-primary">
+          <i class="bi bi-sign-turn-right me-1"></i>
+          Cómo llegar
+        </a>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="copiarEnlaceUbicacion()">
+          <i class="bi bi-link-45deg me-1"></i>
+          Copiar enlace
+        </button>
+      </div>
+    </div>
+    @if (showUbicacionModal() && clienteActual()?.latitud && clienteActual()?.longitud) {
+      <app-map-picker 
+        [latitude]="clienteActual()?.latitud ?? null" 
+        [longitude]="clienteActual()?.longitud ?? null"
+        [readonly]="true"
+        (locationChange)="null">
+      </app-map-picker>
+    }
+  </div>
+</app-modal>

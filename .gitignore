@@ -1,0 +1,40 @@
+# Dependencies and build output
+node_modules/
+**/node_modules/
+admin-app/dist/
+admin-app/.angular/
+
+# Local data, customer documents, and database dumps
+bd/
+ORCA_BD/
+fotos/
+customers/
+**/admin.db
+**/admin.db-shm
+**/admin.db-wal
+*.sql
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+temp.txt
+
+# Local scripts containing legacy credentials / one-off database operations
+backend/check_suspend.js
+backend/describe-tables.js
+backend/suspend.js
+backend/verify-aiven.js
+backend/sync-payments-from-mysql.js
+backend/fix-password.js
+backend/reset-password.js
+test-atrasos.js
+
+# Generated reports and local run/import logs
+admin-app/axe-report.json
+backend/reports/
+backend/*.err
+backend/*-log.txt

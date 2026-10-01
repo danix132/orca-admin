@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticket Orca - Referencia</title>
+  <style>
+    @page { size: letter portrait; margin: 0; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: white; color: black; }
+    
+    .page { width: 216mm; height: 279.4mm; background: white; }
+    .top-half { width: 100%; height: 139.7mm; padding: 8mm; display: flex; gap: 4mm; }
+    
+    /* Ticket sin borde exterior */
+    .ticket { 
+      flex: 1; 
+      background: white; 
+      padding: 4mm;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    /* 1. Logo centrado */
+    .logo-wrap { text-align: center; margin-bottom: 2mm; }
+    .logo { width: 45mm; height: auto; }
+    
+    /* 2. Nombre empresa */
+    .company { 
+      text-align: center; 
+      font-size: 13px; 
+      font-weight: normal; 
+      color: black; 
+      margin-bottom: 1mm; 
+    }
+    
+    /* 3. Dirección */
+    .address { 
+      text-align: center; 
+      font-size: 11px; 
+      color: black; 
+      margin-bottom: 2mm; 
+    }
+    
+    /* 4. Primera línea divisoria (gris oscuro) */
+    .divider { 
+      border-top: 1px solid #666; 
+      width: 100%; 
+      margin: 2mm 0; 
+    }
+    
+    /* 5. Datos del cliente (alineados a la izquierda) */
+    .info { margin-bottom: 2mm; font-size: 12px; }
+    .info-row { 
+      display: flex; 
+      margin-bottom: 0.8mm; 
+      color: black; 
+    }
+    .label { font-weight: bold; min-width: 28mm; }
+    .value { font-weight: normal; flex: 1; }
+    
+    /* 6. Espacio en blanco */
+    .spacer { height: 2mm; }
+    
+    /* 7. Tabla - ZONA GRIS 1 (encabezado) */
+    .service-table { 
+      width: 100%; 
+      border-collapse: collapse; 
+      font-size: 12px; 
+      margin-bottom: 2mm;
+    }
+    .service-table thead { 
+      background: #d9d9d9; 
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .service-table th { 
+      padding: 2mm; 
+      text-align: center; 
+      font-weight: bold; 
+      color: black;
+      border: none;
+    }
+    .service-table td { 
+      padding: 2mm; 
+      background: white; 
+      color: black;
+      border: none;
+    }
+    .service-table td:first-child { text-align: left; }
+    .service-table td:last-child { text-align: right; }
+    
+    /* 8. Segunda línea divisoria */
+    .divider2 { 
+      border-top: 1px solid #666; 
+      width: 100%; 
+      margin: 2mm 0; 
+    }
+    
+    /* 9. Bloque totales a la derecha - ZONAS GRISES 2 y 3 */
+    .totals-wrap { 
+      display: flex; 
+      justify-content: flex-end; 
+      margin-bottom: 2mm; 
+    }
+    .totals { 
+      width: 35mm; 
+      font-size: 12px;
+    }
+    .totals-row { 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center;
+      margin-bottom: 1mm;
+    }
+    .totals-row span:first-child { 
+      background: #d9d9d9;
+      padding: 1.5mm 2mm;
+      font-weight: bold;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .totals-row span:last-child { 
+      font-weight: bold;
+      padding: 1.5mm 2mm;
+    }
+    
+    /* 10. Barra inferior - ZONA GRIS 4 */
+    .footer-bar { 
+      background: #d9d9d9; 
+      padding: 2mm; 
+      text-align: center; 
+      font-size: 12px; 
+      font-weight: bold;
+      color: black; 
+      margin-top: auto;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    
+    /* 11. Texto final */
+    .copy-text { 
+      text-align: center; 
+      font-size: 13px; 
+      font-weight: bold; 
+      color: black; 
+      margin-top: 2mm; 
+    }
+    
+    .bottom-half { height: 139.7mm; }
+    
+    @media print { 
+      body { margin: 0; } 
+      .page { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top-half">
+      <!-- Ticket Cliente -->
+      <div class="ticket">
+        <div class="logo-wrap">
+          <img src="/assets/logo-orca.png" alt="Logo" class="logo">
+        </div>
+        
+        <div class="company">Orca Comunicaciones</div>
+        <div class="address">Av. 20 de Noviembre, Local 80, San Blas, El Fuerte, Sinaloa.</div>
+        
+        <div class="divider"></div>
+        
+        <div class="info">
+          <div class="info-row">
+            <span class="label">No. de folio:</span>
+            <span class="value">S260306-10</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Cliente:</span>
+            <span class="value">Maria Magdalena Jimenez</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Domicilio:</span>
+            <span class="value">Macoyahui</span>
+          </div>
+          <div class="info-row">
+            <span class="label">No. de antena:</span>
+            <span class="value">30.09.2023</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Mes de pago:</span>
+            <span class="value">Marzo</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Observaciones:</span>
+            <span class="value"></span>
+          </div>
+        </div>
+        
+        <div class="spacer"></div>
+        
+        <table class="service-table">
+          <thead>
+            <tr>
+              <th>SERVICIO</th>
+              <th>IMPORTE</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Servicio 300</td>
+              <td>$ 300.00</td>
+            </tr>
+          </tbody>
+        </table>
+        
+        <div class="divider2"></div>
+        
+        <div class="totals-wrap">
+          <div class="totals">
+            <div class="totals-row">
+              <span>Descuento</span>
+              <span>$ 0</span>
+            </div>
+            <div class="totals-row">
+              <span>Total</span>
+              <span>$ 300.00</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="footer-bar">
+          Fecha: 6 de Marzo de 2026 12:51 | IVA Incluido
+        </div>
+        
+        <div class="copy-text">Copia Cliente</div>
+      </div>
+      
+      <!-- Ticket Orca -->
+      <div class="ticket">
+        <div class="logo-wrap">
+          <img src="/assets/logo-orca.png" alt="Logo" class="logo">
+        </div>
+        
+        <div class="company">Orca Comunicaciones</div>
+        <div class="address">Av. 20 de Noviembre, Local 80, San Blas, El Fuerte, Sinaloa.</div>
+        
+        <div class="divider"></div>
+        
+        <div class="info">
+          <div class="info-row">
+            <span class="label">No. de folio:</span>
+            <span class="value">S260306-10</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Cliente:</span>
+            <span class="value">Maria Magdalena Jimenez</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Domicilio:</span>
+            <span class="value">Macoyahui</span>
+          </div>
+          <div class="info-row">
+            <span class="label">No. de antena:</span>
+            <span class="value">30.09.2023</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Mes de pago:</span>
+            <span class="value">Marzo</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Observaciones:</span>
+            <span class="value"></span>
+          </div>
+        </div>
+        
+        <div class="spacer"></div>
+        
+        <table class="service-table">
+          <thead>
+            <tr>
+              <th>SERVICIO</th>
+              <th>IMPORTE</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Servicio 300</td>
+              <td>$ 300.00</td>
+            </tr>
+          </tbody>
+        </table>
+        
+        <div class="divider2"></div>
+        
+        <div class="totals-wrap">
+          <div class="totals">
+            <div class="totals-row">
+              <span>Descuento</span>
+              <span>$ 0</span>
+            </div>
+            <div class="totals-row">
+              <span>Total</span>
+              <span>$ 300.00</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="footer-bar">
+          Fecha: 6 de Marzo de 2026 12:51 | IVA Incluido
+        </div>
+        
+        <div class="copy-text">Copia Orca</div>
+      </div>
+    </div>
+    
+    <div class="bottom-half"></div>
+  </div>
+</body>
+</html>

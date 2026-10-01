@@ -1,0 +1,15 @@
+.user-form {
+  max-width: 600px;
+
+  h2 {
+    margin: 0 0 24px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+}
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}

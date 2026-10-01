@@ -1,0 +1,22 @@
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.9rem;
+  cursor: pointer;
+  z-index: 9999;
+  animation: slideIn 0.3s ease;
+
+  &--success { background-color: #16a34a; }
+  &--error   { background-color: #dc2626; }
+  &--warning { background-color: #d97706; }
+  &--info    { background-color: #2563eb; }
+}
+
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}

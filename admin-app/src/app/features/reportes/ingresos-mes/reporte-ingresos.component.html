@@ -1,0 +1,114 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Reporte: Ingresos por Mes</h2>
+      <span class="text-muted small">Desglose mensual de ingresos, IVA y totales</span>
+    </div>
+    <button class="btn btn-success" (click)="exportar()">
+      <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar CSV
+    </button>
+  </div>
+
+  <!-- Filtro año -->
+  <div class="card-container mb-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small">Año</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtro.anio" aria-label="Filtro año">
+          @for (a of anios; track a) { <option [value]="a">{{ a }}</option> }
+        </select>
+      </div>
+      <div class="col-md-auto">
+        <button class="btn btn-primary btn-sm" (click)="cargar()"><i class="bi bi-search me-1"></i>Filtrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPIs resumen anual -->
+  @if (resumen()) {
+    <div class="row g-3 mb-3">
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center py-3">
+          <div class="text-success fs-4 fw-bold">${{ resumen()!.totalAnual | number:'1.2-2' }}</div>
+          <div class="small text-muted">Ingresos Anuales</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center py-3">
+          <div class="text-warning fs-4 fw-bold">${{ resumen()!.totalIva | number:'1.2-2' }}</div>
+          <div class="small text-muted">IVA Total</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center py-3">
+          <div class="text-primary fs-4 fw-bold">{{ resumen()!.totalPagos }}</div>
+          <div class="small text-muted">Total Pagos</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center py-3">
+          <div class="text-info fs-4 fw-bold">${{ resumen()!.promedioPorMes | number:'1.2-2' }}</div>
+          <div class="small text-muted">Promedio / Mes</div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Mes</th><th>Año</th>
+              <th class="text-end">N° Pagos</th>
+              <th class="text-end">Ingresos Brutos</th>
+              <th class="text-end">IVA</th>
+              <th class="text-end">Ingresos Netos</th>
+              <th>% del Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of data(); track r.mes + r.anio) {
+              <tr>
+                <td class="fw-semibold">{{ r.mes }}</td>
+                <td>{{ r.anio }}</td>
+                <td class="text-end">{{ r.totalPagos }}</td>
+                <td class="text-end">${{ r.ingresosBrutos | number:'1.2-2' }}</td>
+                <td class="text-end text-warning">${{ r.iva | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold text-success">${{ r.ingresosNetos | number:'1.2-2' }}</td>
+                <td>
+                  @if (resumen() && resumen()!.totalAnual > 0) {
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="progress flex-grow-1 progress-sm">
+                        <div class="progress-bar bg-success"
+                             [style.width.%]="(r.ingresosNetos / resumen()!.totalAnual) * 100"></div>
+                      </div>
+                      <small>{{ ((r.ingresosNetos / resumen()!.totalAnual) * 100) | number:'1.1-1' }}%</small>
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+          @if (resumen()) {
+            <tfoot class="table-dark">
+              <tr>
+                <td colspan="2" class="fw-bold">TOTAL {{ filtro.anio }}</td>
+                <td class="text-end fw-bold">{{ resumen()!.totalPagos }}</td>
+                <td class="text-end fw-bold">${{ (resumen()!.totalAnual + resumen()!.totalIva) | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.totalIva | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.totalAnual | number:'1.2-2' }}</td>
+                <td>100%</td>
+              </tr>
+            </tfoot>
+          }
+        </table>
+      </div>
+    }
+  </div>
+</div>

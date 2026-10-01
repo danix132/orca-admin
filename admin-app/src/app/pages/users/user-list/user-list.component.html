@@ -1,0 +1,40 @@
+<div class="user-list">
+  <div class="user-list__header">
+    <h2>Usuarios</h2>
+    <a class="btn btn--primary" routerLink="new">Nuevo usuario</a>
+  </div>
+
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Nombre</th>
+          <th>Correo</th>
+          <th>Rol</th>
+          <th>Estado</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (user of users(); track user.id) {
+          <tr>
+            <td>{{ user.id }}</td>
+            <td>{{ user.name }}</td>
+            <td>{{ user.email }}</td>
+            <td><span class="badge badge--{{ user.role }}">{{ user.role }}</span></td>
+            <td>
+              <span class="badge" [class.badge--success]="user.active" [class.badge--danger]="!user.active">
+                {{ user.active ? 'Activo' : 'Inactivo' }}
+              </span>
+            </td>
+            <td class="actions">
+              <a class="btn btn--sm" [routerLink]="[user.id, 'edit']">Editar</a>
+              <button class="btn btn--sm btn--danger" (click)="deleteUser(user.id)">Eliminar</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

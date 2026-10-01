@@ -1,0 +1,111 @@
+// Estilos específicos inherits de styles.scss globales
+
+.preview-image {
+  max-height: 150px;
+}
+
+/* Modal large image helper */
+.img-max-500 { max-height: 500px; }
+
+.remove-image-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0.25rem;
+}
+
+// Responsive para móviles
+@media (max-width: 768px) {
+  .page-header {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: flex-start !important;
+
+    > div {
+      width: 100%;
+    }
+
+    button {
+      width: 100%;
+    }
+  }
+
+  .card-container {
+    .input-group {
+      max-width: 100% !important;
+    }
+  }
+
+  .table-container {
+    overflow-x: auto;
+
+    table {
+      min-width: 800px;
+      font-size: 0.85rem;
+
+      th, td {
+        padding: 0.5rem;
+        white-space: nowrap;
+      }
+
+      .text-muted.small {
+        font-size: 0.75rem;
+      }
+    }
+  }
+
+  // Formulario en modal
+  .modal {
+    :host ::ng-deep .modal-dialog {
+      margin: 0.5rem;
+      max-width: calc(100% - 1rem);
+    }
+  }
+
+  // Preview de imágenes más pequeñas
+  .preview-image {
+    max-height: 100px;
+  }
+
+  // Badges más compactos
+  .badge {
+    font-size: 0.7rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  // Botones de acción más pequeños
+  .btn-sm {
+    padding: 0.15rem 0.3rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 576px) {
+  .page-title {
+    font-size: 1.5rem;
+  }
+
+  .table-container {
+    table {
+      min-width: 700px;
+      font-size: 0.8rem;
+
+      th, td {
+        padding: 0.4rem;
+      }
+    }
+  }
+
+  // Ocultar columnas menos importantes en móviles muy pequeños
+  .table-container {
+    table {
+      .text-muted.small,
+      td:nth-child(4), // Dirección
+      th:nth-child(4) {
+        display: none;
+      }
+    }
+  }
+/* Search width helper moved from inline style */
+.search-max-w { max-width: 320px; }
+}

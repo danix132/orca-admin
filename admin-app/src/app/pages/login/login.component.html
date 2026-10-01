@@ -1,0 +1,65 @@
+<main class="login-page" role="main">
+  <div class="login-wrapper">
+    <div class="login-logo">
+      <div class="login-logo__icon"><i class="bi bi-broadcast-pin"></i></div>
+      <h1 class="login-logo__name">ORCA</h1>
+      <span class="login-logo__sub">Comunicaciones</span>
+    </div>
+
+    <div class="login-card">
+      <h2 class="login-card__title">Iniciar sesión</h2>
+      <p class="login-card__sub">Ingresa tus credenciales de acceso</p>
+
+      <form [formGroup]="form" (ngSubmit)="onSubmit()">
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="email">Email <span class="text-danger">*</span></label>
+          <input id="email" type="email" class="form-control"
+                 [class.is-invalid]="hasError('email', 'required') || hasError('email', 'email')"
+                 formControlName="email" placeholder="email@ejemplo.com" />
+          @if (hasError('email', 'required')) {
+            <div class="invalid-feedback">El email es requerido.</div>
+          } @else if (hasError('email', 'email')) {
+            <div class="invalid-feedback">Ingresa un email válido.</div>
+          }
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="password">Contraseña <span class="text-danger">*</span></label>
+          <div class="input-group">
+            <input id="password" [type]="showPassword() ? 'text' : 'password'"
+                   class="form-control"
+                   [class.is-invalid]="hasError('password', 'required') || hasError('password', 'minlength')"
+                   formControlName="password" placeholder="••••••" />
+            <button class="btn btn-outline-secondary" type="button" (click)="showPassword.set(!showPassword())" [attr.aria-pressed]="showPassword()" aria-label="Mostrar u ocultar contraseña">
+              <i [class]="'bi ' + (showPassword() ? 'bi-eye-slash' : 'bi-eye')"></i>
+            </button>
+            @if (hasError('password', 'required')) {
+              <div class="invalid-feedback">La contraseña es requerida.</div>
+            } @else if (hasError('password', 'minlength')) {
+              <div class="invalid-feedback">Mínimo 6 caracteres.</div>
+            }
+          </div>
+        </div>
+
+        <div class="text-end mb-3">
+          <a href="#" class="text-primary text-decoration-none small">¿Olvidaste tu contraseña?</a>
+        </div>
+
+        @if (errorMessage()) {
+          <div class="alert alert-danger py-2"><i class="bi bi-exclamation-circle me-2"></i>{{ errorMessage() }}</div>
+        }
+
+        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" [disabled]="loading()">
+          @if (loading()) {
+            <span class="spinner-border spinner-border-sm me-2" role="status"></span>Iniciando...
+          } @else {
+            <i class="bi bi-box-arrow-in-right me-2"></i>Iniciar sesión
+          }
+        </button>
+      </form>
+    </div>
+
+    <p class="login-hint"><small>Usuario demo: <strong>admin&#64;orcacomunicaciones.mx</strong> / <strong>admin123</strong></small></p>
+  </div>
+</main>
+
