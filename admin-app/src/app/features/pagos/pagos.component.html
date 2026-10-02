@@ -133,7 +133,7 @@
                 <td><span class="badge bg-info text-dark">{{ p.formaPago }}</span></td>
                 <td>
                   <span class="payment-date">{{ p.fechaPago | date:'dd/MM/yyyy' }}</span>
-                  <span class="payment-time">{{ p.fechaPago | date:'HH:mm:ss' }}</span>
+                  <span class="payment-time">{{ p.fechaPago | date:'hh:mm:ss a':'':'es-MX' }}</span>
                 </td>
                 <td>
                   <app-action-dropdown [actions]="dropdownActions" (actionClick)="onAction($event, p)"></app-action-dropdown>
