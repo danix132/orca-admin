@@ -90,37 +90,52 @@
     } @else {
       <div class="table-wrapper">
         <table class="payments-table">
+          <colgroup>
+            <col class="payments-col-number" />
+            <col class="payments-col-customer" />
+            <col class="payments-col-network" />
+            <col class="payments-col-amount" />
+            <col class="payments-col-period" />
+            <col class="payments-col-method" />
+            <col class="payments-col-date" />
+            <col class="payments-col-actions" />
+          </colgroup>
           <thead>
             <tr>
-              <th data-w="50">#</th>
-              <th data-w="180">Cliente</th>
-              <th data-w="200">Antena - Sectorial</th>
-              <th data-w="110">No. Antena</th>
-              <th data-w="100">Monto</th>
-              <th data-w="100">Desc.</th>
-              <th data-w="90">IVA</th>
-              <th data-w="110">Total</th>
-              <th data-w="120">Mes</th>
-              <th data-w="140">Forma pago</th>
-              <th data-w="120">Fecha pago</th>
-              <th data-w="100">Acciones</th>
+              <th>#</th>
+              <th>Cliente / antena</th>
+              <th>Antena - sectorial</th>
+              <th>Importes</th>
+              <th>Periodo</th>
+              <th>Forma pago</th>
+              <th>Fecha pago</th>
+              <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
             @for (p of paginados; track p.id; let i = $index) {
               <tr>
-                <td data-w="50">{{ (currentPage() - 1) * pageSize + i + 1 }}</td>
-                <td data-w="180">{{ p.clienteNombre }}</td>
-                <td data-w="200">{{ p.antenaSectorial }}</td>
-                <td data-w="110"><span class="badge bg-secondary">{{ p.numeroAntena }}</span></td>
-                <td data-w="100">${{ p.monto | number:'1.2-2' }}</td>
-                <td data-w="100"><span class="discount">-${{ p.descuento | number:'1.2-2' }}</span></td>
-                <td data-w="90"><span class="tax">${{ p.iva | number:'1.2-2' }}</span></td>
-                <td data-w="110">${{ p.total | number:'1.2-2' }}</td>
-                <td data-w="120">{{ p.mes }} {{ p.anio }}</td>
-                <td data-w="140"><span class="badge bg-info text-dark">{{ p.formaPago }}</span></td>
-                <td data-w="120">{{ p.fechaPago | date:'dd/MM/yyyy HH:mm:ss' }}</td>
-                <td data-w="100">
+                <td>{{ (currentPage() - 1) * pageSize + i + 1 }}</td>
+                <td>
+                  <span class="payment-customer">{{ p.clienteNombre }}</span>
+                  <span class="payment-antenna-number">Ant. {{ p.numeroAntena }}</span>
+                </td>
+                <td>{{ p.antenaSectorial }}</td>
+                <td>
+                  <div class="payment-breakdown">
+                    <span><small>Monto</small><strong>${{ p.monto | number:'1.2-2' }}</strong></span>
+                    <span><small>Desc.</small><strong class="discount">-${{ p.descuento | number:'1.2-2' }}</strong></span>
+                    <span><small>IVA</small><strong class="tax">${{ p.iva | number:'1.2-2' }}</strong></span>
+                    <span><small>Total</small><strong>${{ p.total | number:'1.2-2' }}</strong></span>
+                  </div>
+                </td>
+                <td>{{ p.mes }} {{ p.anio }}</td>
+                <td><span class="badge bg-info text-dark">{{ p.formaPago }}</span></td>
+                <td>
+                  <span class="payment-date">{{ p.fechaPago | date:'dd/MM/yyyy' }}</span>
+                  <span class="payment-time">{{ p.fechaPago | date:'HH:mm:ss' }}</span>
+                </td>
+                <td>
                   <app-action-dropdown [actions]="dropdownActions" (actionClick)="onAction($event, p)"></app-action-dropdown>
                 </td>
               </tr>
