@@ -14,7 +14,10 @@ import { ToggleSwitchComponent } from '../../shared/components/toggle-switch/tog
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-const FORMAS_PAGO = ['Efectivo','Transferencia','Depósito'];
+const FORMAS_PAGO = [
+  { value: 'Efectivo', label: 'Efectivo' },
+  { value: 'Tarjeta', label: 'Tarjeta de crédito o débito' },
+];
 
 @Component({
   selector: 'app-pagos',

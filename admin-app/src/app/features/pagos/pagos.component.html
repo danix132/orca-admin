@@ -189,7 +189,7 @@
         <select id="formaPago-select" class="form-select" formControlName="formaPago"
                 [class.is-invalid]="hasError('formaPago','required')" aria-required="true">
           <option value="">-- Seleccione --</option>
-          @for (f of formasPago; track f) { <option [value]="f">{{ f }}</option> }
+          @for (f of formasPago; track f.value) { <option [value]="f.value">{{ f.label }}</option> }
         </select>
         <div class="invalid-feedback">La forma de pago es requerida.</div>
       </div>
