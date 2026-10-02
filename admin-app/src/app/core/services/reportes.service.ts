@@ -16,8 +16,12 @@ export class ReportesService {
   }
 
   getIngresosPorMes(filtro: FiltroReporteIngresos): Observable<{ data: ReporteIngresoMes[]; resumen: ResumenReporteIngresos }> {
+    let params = new HttpParams();
+    for (const [key, value] of Object.entries(filtro)) {
+      if (value !== undefined && value !== '') params = params.set(key, String(value));
+    }
     return this.http.get<{ data: ReporteIngresoMes[]; resumen: ResumenReporteIngresos }>('/api/data/reportes/ingresos-mes', {
-      params: new HttpParams().set('anio', String(filtro.anio ?? new Date().getFullYear())),
+      params,
     });
   }
 }

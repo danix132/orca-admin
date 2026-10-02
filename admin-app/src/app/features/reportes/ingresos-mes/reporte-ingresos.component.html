@@ -9,17 +9,33 @@
     </button>
   </div>
 
-  <!-- Filtro año -->
+  <!-- Filtros -->
   <div class="card-container mb-3">
     <div class="row g-2 align-items-end">
       <div class="col-md-3">
+        <label class="form-label small">Mes</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtro.mes" aria-label="Filtro mes">
+          <option value="">Todos</option>
+          @for (m of meses; track m) { <option [value]="m">{{ m }}</option> }
+        </select>
+      </div>
+      <div class="col-md-3">
         <label class="form-label small">Año</label>
         <select class="form-select form-select-sm" [(ngModel)]="filtro.anio" aria-label="Filtro año">
+          <option [ngValue]="undefined">Todos</option>
           @for (a of anios; track a) { <option [value]="a">{{ a }}</option> }
         </select>
       </div>
-      <div class="col-md-auto">
+      <div class="col-md-3">
+        <label class="form-label small">Forma de pago</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtro.formaPago" aria-label="Filtro forma de pago">
+          <option [ngValue]="undefined">Todas</option>
+          @for (f of formas; track f) { <option [value]="f">{{ f }}</option> }
+        </select>
+      </div>
+      <div class="col-md-auto d-flex gap-2">
         <button class="btn btn-primary btn-sm" (click)="cargar()"><i class="bi bi-search me-1"></i>Filtrar</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="filtro = { mes: '', anio: undefined, formaPago: undefined }; cargar()"><i class="bi bi-x-circle me-1"></i>Limpiar</button>
       </div>
     </div>
   </div>
@@ -30,13 +46,13 @@
       <div class="col-md-3">
         <div class="card border-0 shadow-sm text-center py-3">
           <div class="text-success fs-4 fw-bold">${{ resumen()!.totalAnual | number:'1.2-2' }}</div>
-          <div class="small text-muted">Ingresos Anuales</div>
+          <div class="small text-muted">Ingresos del período</div>
         </div>
       </div>
       <div class="col-md-3">
         <div class="card border-0 shadow-sm text-center py-3">
           <div class="text-warning fs-4 fw-bold">${{ resumen()!.totalIva | number:'1.2-2' }}</div>
-          <div class="small text-muted">IVA Total</div>
+          <div class="small text-muted">IVA del período</div>
         </div>
       </div>
       <div class="col-md-3">
@@ -106,7 +122,7 @@
           @if (resumen()) {
             <tfoot class="table-dark">
               <tr>
-                <td colspan="2" class="fw-bold">TOTAL {{ filtro.anio }}</td>
+                <td colspan="2" class="fw-bold">TOTAL {{ filtro.anio || 'GENERAL' }}</td>
                 <td class="text-end fw-bold">{{ resumen()!.totalPagos }}</td>
                 <td class="text-end fw-bold">${{ resumen()!.ingresosBrutos | number:'1.2-2' }}</td>
                 <td class="text-end fw-bold">${{ resumen()!.totalIva | number:'1.2-2' }}</td>

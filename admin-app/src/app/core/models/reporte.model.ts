@@ -31,6 +31,7 @@ export interface FiltroReportePagos {
 export interface FiltroReporteIngresos {
   mes?: string;
   anio?: number;
+  formaPago?: string;
 }
 
 export interface ResumenReportePagos {

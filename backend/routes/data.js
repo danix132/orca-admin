@@ -227,7 +227,15 @@ router.get('/reportes/pagos-clientes', async (req, res) => {
 router.get('/reportes/ingresos-mes', async (req, res) => {
   try {
     const db = req.app.locals.db;
-    const year = Number(req.query.anio) || new Date().getFullYear();
+    const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const paymentWays = { Efectivo: 'E', Transferencia: 'T', 'Depósito': 'D', Tarjeta: 'C' };
+    const monthValue = req.query.mes ? (months.indexOf(req.query.mes) + 1 || Number(req.query.mes)) : 0;
+    const conditions = [];
+    const values = [];
+    if (monthValue >= 1 && monthValue <= 12) { conditions.push('month_payment = ?'); values.push(String(monthValue).padStart(2, '0')); }
+    const year = Number(req.query.anio);
+    if (year) { conditions.push('year_payment = ?'); values.push(String(year)); }
+    if (paymentWays[req.query.formaPago]) { conditions.push('pay_way = ?'); values.push(paymentWays[req.query.formaPago]); }
     const [rows] = await db.query(
       `SELECT month_payment AS mes,
               year_payment AS anio,
@@ -237,10 +245,10 @@ router.get('/reportes/ingresos-mes', async (req, res) => {
               SUM(CASE WHEN require_tax = 1 THEN (amount - COALESCE(discount, 0)) * 0.16 ELSE 0 END) AS iva,
               SUM(amount - COALESCE(discount, 0) + CASE WHEN require_tax = 1 THEN (amount - COALESCE(discount, 0)) * 0.16 ELSE 0 END) AS ingresosNetos
        FROM contracts_payments
-       WHERE year_payment = ?
+            ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
        GROUP BY month_payment, year_payment, pay_way
        ORDER BY CAST(month_payment AS UNSIGNED), pay_way`,
-      [String(year)]
+                values
     );
     const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const wayNames = { E: 'Efectivo', T: 'Transferencia', D: 'Depósito', C: 'Tarjeta' };
@@ -248,9 +256,10 @@ router.get('/reportes/ingresos-mes', async (req, res) => {
     for (const row of rows) {
       const monthNumber = Number(row.mes);
       if (monthNumber < 1 || monthNumber > 12) continue;
-      const monthKey = `${year}-${String(monthNumber).padStart(2, '0')}`;
+      const rowYear = Number(row.anio);
+      const monthKey = `${rowYear}-${String(monthNumber).padStart(2, '0')}`;
       const entry = byMonth.get(monthKey) || {
-        mes: monthNames[monthNumber - 1], anio: year, totalPagos: 0,
+        mes: monthNames[monthNumber - 1], anio: rowYear, totalPagos: 0,
         ingresosBrutos: 0, iva: 0, ingresosNetos: 0, ingresosPorForma: {},
       };
       const forma = wayNames[row.formaPago] || row.formaPago || 'Otro';

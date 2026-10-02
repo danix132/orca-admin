@@ -16,8 +16,10 @@ export class ReporteIngresosComponent implements OnInit {
   resumen = signal<ResumenReporteIngresos | null>(null);
   loading = signal(true);
 
+  readonly meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   readonly anios = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 3 + i);
-  filtro: FiltroReporteIngresos = { anio: new Date().getFullYear() };
+  readonly formas = ['Efectivo','Transferencia','Depósito','Tarjeta'];
+  filtro: FiltroReporteIngresos = { mes: '', anio: undefined, formaPago: undefined };
 
   constructor(private readonly reportesService: ReportesService) {}
 

@@ -43,6 +43,42 @@ test('monthly income groups payment methods and annual totals', async () => {
   assert.equal(res.body.resumen.totalAnual, 296);
 });
 
+test('monthly income binds month, year and payment method filters', async () => {
+  let querySql;
+  let queryParams;
+  const db = { async query(sql, params) { querySql = sql; queryParams = params; return [[], []]; } };
+  const res = response();
+
+  await handlers.get('/reportes/ingresos-mes')(
+    request({ mes: 'Febrero', anio: '2025', formaPago: 'Tarjeta' }, db),
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(queryParams, ['02', '2025', 'C']);
+  assert.match(querySql, /month_payment = \?/);
+  assert.match(querySql, /year_payment = \?/);
+  assert.match(querySql, /pay_way = \?/);
+});
+
+test('monthly income keeps matching months separate across all years', async () => {
+  const rows = [
+    { mes: '2', anio: '2025', formaPago: 'E', totalPagos: '1', ingresosBrutos: '100', iva: '0', ingresosNetos: '100' },
+    { mes: '2', anio: '2026', formaPago: 'E', totalPagos: '1', ingresosBrutos: '200', iva: '0', ingresosNetos: '200' },
+  ];
+  let querySql;
+  let queryParams;
+  const db = { async query(sql, params) { querySql = sql; queryParams = params; return [rows, []]; } };
+  const res = response();
+
+  await handlers.get('/reportes/ingresos-mes')(request({}, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(queryParams, []);
+  assert.doesNotMatch(querySql, /WHERE year_payment = \?/);
+  assert.deepEqual(res.body.data.map(({ mes, anio }) => [mes, anio]), [['Febrero', 2025], ['Febrero', 2026]]);
+});
+
 test('payment report binds month, method, antenna and sectorial filters', async () => {
   let querySql;
   let queryParams;
