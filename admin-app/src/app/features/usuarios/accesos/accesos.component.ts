@@ -12,8 +12,6 @@ import { EmptyStateComponent } from '../../../shared/components/empty-state/empt
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { ToggleSwitchComponent } from '../../../shared/components/toggle-switch/toggle-switch.component';
 
-const ROLES = ['Admin', 'Operador', 'Soporte', 'Solo lectura'];
-
 @Component({
   selector: 'app-accesos',
   standalone: true,
@@ -36,7 +34,7 @@ export class AccesosComponent implements OnInit {
   readonly pageSize = 10;
   wizardStep = signal(1);
   readonly totalSteps = 4;
-  readonly roles = ROLES;
+  roles: string[] = ['Administrador'];
   readonly modulosDisponibles = MODULOS_DISPONIBLES;
 
   modulosSeleccionados = signal<string[]>([]);
@@ -56,7 +54,7 @@ export class AccesosComponent implements OnInit {
     apellidos: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],
-    rol: ['Operador', Validators.required],
+    rol: ['Administrador', Validators.required],
     activo: [true],
   });
 
@@ -72,7 +70,12 @@ export class AccesosComponent implements OnInit {
     private readonly fb: FormBuilder,
   ) {}
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    this.load();
+    this.usuariosService.getRoles().subscribe({
+      next: (roles) => { if (roles.length) this.roles = roles; },
+    });
+  }
 
   load(): void {
     this.loading.set(true);
@@ -88,7 +91,7 @@ export class AccesosComponent implements OnInit {
 
   openNew(): void {
     this.editingId.set(null);
-    this.step1.reset({ rol: 'Operador', activo: true });
+    this.step1.reset({ rol: this.roles[0] || 'Administrador', activo: true });
     this.step4.reset();
     this.modulosSeleccionados.set([]);
     this.permisosConfig.set({});

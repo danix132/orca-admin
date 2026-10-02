@@ -107,7 +107,7 @@
                   <app-status-badge [activo]="c.activo"></app-status-badge>
                 </td>
                 <td class="text-end">
-                  <app-action-dropdown (actionClick)="onAction($event, c)"></app-action-dropdown>
+                  <app-action-dropdown [actions]="accionesCliente" (actionClick)="onAction($event, c)"></app-action-dropdown>
                 </td>
               </tr>
             }
@@ -260,6 +260,46 @@
     <div class="d-flex gap-2 justify-content-end mt-4">
       <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
       <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Guardar</button>
+    </div>
+  </form>
+</app-modal>
+
+<app-modal [visible]="showRedModal()" [title]="'Asignar red - ' + (clienteRed()?.nombre || '') + ' ' + (clienteRed()?.apellidos || '')"
+           (closed)="showRedModal.set(false)">
+  <form [formGroup]="redForm" (ngSubmit)="guardarAsignacionRed()">
+    <div class="row g-3">
+      @if (contratosRed().length > 1) {
+        <div class="col-12">
+          <label class="form-label fw-semibold" for="red-contrato">Contrato activo</label>
+          <select id="red-contrato" class="form-select" formControlName="contratoId" (change)="cambiarContratoRed($event)">
+            @for (contrato of contratosRed(); track contrato.id) {
+              <option [ngValue]="contrato.id">{{ contrato.numeroContrato }} - {{ contrato.servicioNombre }}</option>
+            }
+          </select>
+        </div>
+      }
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="red-antena">Antena</label>
+        <select id="red-antena" class="form-select" formControlName="antenaId" (change)="cambiarAntenaRed($event)">
+          <option [ngValue]="0">-- Seleccione --</option>
+          @for (antena of antenas(); track antena.id) {
+            <option [ngValue]="antena.id">{{ antena.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="red-sectorial">Sectorial</label>
+        <select id="red-sectorial" class="form-select" formControlName="sectorialId">
+          <option [ngValue]="0">-- Seleccione --</option>
+          @for (sectorial of sectorialesFiltradas(); track sectorial.id) {
+            <option [ngValue]="sectorial.id">{{ sectorial.nombre }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="d-flex gap-2 justify-content-end mt-4">
+      <button type="button" class="btn btn-outline-secondary" (click)="showRedModal.set(false)">Cancelar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="redForm.invalid">Guardar asignación</button>
     </div>
   </form>
 </app-modal>

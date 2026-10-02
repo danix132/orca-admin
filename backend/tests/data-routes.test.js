@@ -1,0 +1,100 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const router = require('../routes/data');
+
+const handlers = new Map(
+  router.stack
+    .filter((layer) => layer.route)
+    .map((layer) => [layer.route.path, layer.route.stack[0].handle])
+);
+
+function response() {
+  return {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+function request(query, db, body = {}, id = '12') {
+  return { query, body, params: { id }, app: { locals: { db } } };
+}
+
+test('monthly income groups payment methods and annual totals', async () => {
+  const rows = [
+    { mes: '10', anio: '2026', formaPago: 'E', totalPagos: '2', ingresosBrutos: '200', iva: '0', ingresosNetos: '180' },
+    { mes: '10', anio: '2026', formaPago: 'C', totalPagos: '1', ingresosBrutos: '100', iva: '16', ingresosNetos: '116' },
+  ];
+  let queryParams;
+  let querySql;
+  const db = { async query(sql, params) { querySql = sql; queryParams = params; return [rows, []]; } };
+  const res = response();
+
+  await handlers.get('/reportes/ingresos-mes')(request({ anio: '2026' }, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.match(querySql, /COALESCE\(discount, 0\)/);
+  assert.deepEqual(queryParams, ['2026']);
+  assert.equal(res.body.data.length, 1);
+  assert.equal(res.body.data[0].ingresosPorForma.Efectivo, 180);
+  assert.equal(res.body.data[0].ingresosPorForma.Tarjeta, 116);
+  assert.equal(res.body.resumen.totalPagos, 3);
+  assert.equal(res.body.resumen.ingresosBrutos, 300);
+  assert.equal(res.body.resumen.totalAnual, 296);
+});
+
+test('payment report binds month, method, antenna and sectorial filters', async () => {
+  let querySql;
+  let queryParams;
+  const db = {
+    async query(sql, params) {
+      querySql = sql;
+      queryParams = params;
+      return [[{ clienteId: '4', contratos: '1', totalPagos: '2', totalPagado: '500.50', adeudo: '100' }], []];
+    },
+  };
+  const res = response();
+
+  await handlers.get('/reportes/pagos-clientes')(
+    request({ mes: 'Octubre', anio: '2026', formaPago: 'Tarjeta', antenaId: '2', sectorialId: '7' }, db),
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(queryParams, [2, 7, '10', '2026', 'C', 2, 7]);
+  assert.match(querySql, /a2\.id = \?/);
+  assert.match(querySql, /ans2\.id = \?/);
+  assert.equal(res.body.data[0].clienteId, 4);
+  assert.equal(res.body.data[0].totalPagos, 2);
+  assert.equal(res.body.resumen.totalRecaudado, 500.5);
+});
+
+test('network assignment updates only an active contract with a matching sectorial', async () => {
+  const calls = [];
+  const answers = [
+    [[{ id: 12 }], []],
+    [[{ id: 8 }], []],
+    [{ affectedRows: 1 }, []],
+  ];
+  const db = { async query(sql, params) { calls.push({ sql, params }); return answers.shift(); } };
+  const res = response();
+
+  await handlers.get('/contratos/:id/asignacion-red')(request({}, db, { antennaId: 3, sectorialId: 8 }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(calls[2].params, [8, 12]);
+  assert.match(calls[2].sql, /SET sectorial_id = \?/);
+  assert.doesNotMatch(calls[2].sql, /service_id|date_initial|status/);
+});
+
+test('network assignment rejects a sectorial owned by another antenna before update', async () => {
+  const calls = [];
+  const answers = [[[{ id: 12 }], []], [[], []]];
+  const db = { async query(sql, params) { calls.push({ sql, params }); return answers.shift(); } };
+  const res = response();
+
+  await handlers.get('/contratos/:id/asignacion-red')(request({}, db, { antennaId: 3, sectorialId: 8 }), res);
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(calls.length, 2);
+});

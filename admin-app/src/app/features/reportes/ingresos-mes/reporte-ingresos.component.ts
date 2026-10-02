@@ -16,8 +16,8 @@ export class ReporteIngresosComponent implements OnInit {
   resumen = signal<ResumenReporteIngresos | null>(null);
   loading = signal(true);
 
-  readonly anios = [2024, 2025, 2026];
-  filtro: FiltroReporteIngresos = { anio: 2025 };
+  readonly anios = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 3 + i);
+  filtro: FiltroReporteIngresos = { anio: new Date().getFullYear() };
 
   constructor(private readonly reportesService: ReportesService) {}
 
@@ -25,16 +25,20 @@ export class ReporteIngresosComponent implements OnInit {
 
   cargar(): void {
     this.loading.set(true);
-    this.reportesService.getIngresosPorMes(this.filtro).subscribe(({ data, resumen }) => {
-      this.data.set(data);
-      this.resumen.set(resumen);
-      this.loading.set(false);
+    this.reportesService.getIngresosPorMes(this.filtro).subscribe({
+      next: ({ data, resumen }) => {
+        this.data.set(data);
+        this.resumen.set(resumen);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
     });
   }
 
   exportar(): void {
-    const headers = ['Mes','Año','Total Pagos','Ingresos Brutos','IVA','Ingresos Netos'];
-    const rows = this.data().map(r => [r.mes, r.anio, r.totalPagos, r.ingresosBrutos.toFixed(2), r.iva.toFixed(2), r.ingresosNetos.toFixed(2)]);
+    const headers = ['Mes','Año','Total Pagos','Ingresos Brutos','IVA','Ingresos Netos','Efectivo','Transferencia','Depósito','Tarjeta'];
+    const rows = this.data().map(r => [r.mes, r.anio, r.totalPagos, r.ingresosBrutos.toFixed(2), r.iva.toFixed(2), r.ingresosNetos.toFixed(2),
+      ...['Efectivo', 'Transferencia', 'Depósito', 'Tarjeta'].map(method => (r.ingresosPorForma[method] || 0).toFixed(2))]);
     const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);

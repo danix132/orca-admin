@@ -6,6 +6,7 @@ export interface ReportePagoCliente {
   totalPagos: number;
   totalPagado: number;
   adeudo: number;
+  antenaSectorial?: string;
 }
 
 export interface ReporteIngresoMes {
@@ -15,6 +16,7 @@ export interface ReporteIngresoMes {
   ingresosBrutos: number;
   iva: number;
   ingresosNetos: number;
+  ingresosPorForma: Record<string, number>;
 }
 
 export interface FiltroReportePagos {
@@ -22,6 +24,7 @@ export interface FiltroReportePagos {
   anio?: number;
   estatus?: string;
   antenaId?: number;
+  sectorialId?: number;
   formaPago?: string;
 }
 
@@ -38,8 +41,10 @@ export interface ResumenReportePagos {
 }
 
 export interface ResumenReporteIngresos {
+  ingresosBrutos: number;
   totalAnual: number;
   totalIva: number;
   totalPagos: number;
   promedioPorMes: number;
+  ingresosPorForma: Record<string, number>;
 }

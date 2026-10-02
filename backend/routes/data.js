@@ -150,6 +150,138 @@ router.get('/servicios', async (req, res) => {
   }
 });
 
+router.get('/reportes/pagos-clientes', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const paymentWays = { Efectivo: 'E', Transferencia: 'T', 'Depósito': 'D', Tarjeta: 'C' };
+    const monthValue = req.query.mes ? (months.indexOf(req.query.mes) + 1 || Number(req.query.mes)) : 0;
+    const conditions = [];
+    const values = [];
+    const debtConditions = [];
+    const debtValues = [];
+    if (monthValue >= 1 && monthValue <= 12) { conditions.push('cp.month_payment = ?'); values.push(String(monthValue).padStart(2, '0')); }
+    if (Number(req.query.anio)) { conditions.push('cp.year_payment = ?'); values.push(String(Number(req.query.anio))); }
+    if (paymentWays[req.query.formaPago]) { conditions.push('cp.pay_way = ?'); values.push(paymentWays[req.query.formaPago]); }
+    if (Number(req.query.antenaId)) {
+      conditions.push('a.id = ?'); values.push(Number(req.query.antenaId));
+      debtConditions.push('a2.id = ?'); debtValues.push(Number(req.query.antenaId));
+    }
+    if (Number(req.query.sectorialId)) {
+      conditions.push('ans.id = ?'); values.push(Number(req.query.sectorialId));
+      debtConditions.push('ans2.id = ?'); debtValues.push(Number(req.query.sectorialId));
+    }
+
+    const [data] = await db.query(
+      `SELECT c.id AS clienteId,
+              CONCAT(c.first_name, ' ', c.last_name) AS clienteNombre,
+              COUNT(DISTINCT cc.id) AS contratos,
+              COUNT(cp.id) AS totalPagos,
+              SUM(cp.amount - COALESCE(cp.discount, 0) + CASE WHEN cp.require_tax = 1 THEN (cp.amount - COALESCE(cp.discount, 0)) * 0.16 ELSE 0 END) AS totalPagado,
+              GROUP_CONCAT(DISTINCT CONCAT(a.name, ' - ', ans.name) ORDER BY a.name, ans.name SEPARATOR ', ') AS antenaSectorial,
+              (SELECT SUM(GREATEST(COALESCE(s2.price, 0) - COALESCE((
+                SELECT SUM(p2.amount - COALESCE(p2.discount, 0)) FROM contracts_payments p2
+                WHERE p2.contract_id = cc2.id
+                  AND p2.month_payment = LPAD(MONTH(CURDATE()), 2, '0')
+                  AND p2.year_payment = YEAR(CURDATE())
+              ), 0), 0))
+               FROM customers_contracts cc2
+               LEFT JOIN services s2 ON s2.id = cc2.service_id
+               LEFT JOIN antennas_sectorials ans2 ON cc2.sectorial_id = ans2.id
+               LEFT JOIN antennas a2 ON ans2.antenna_id = a2.id
+               WHERE cc2.customer_id = c.id AND cc2.status = 1
+                 ${debtConditions.length ? `AND ${debtConditions.join(' AND ')}` : ''}) AS adeudo
+       FROM contracts_payments cp
+       INNER JOIN customers_contracts cc ON cp.contract_id = cc.id
+       INNER JOIN customers c ON cc.customer_id = c.id
+       LEFT JOIN antennas_sectorials ans ON cc.sectorial_id = ans.id
+       LEFT JOIN antennas a ON ans.antenna_id = a.id
+       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+       GROUP BY c.id, c.first_name, c.last_name
+       ORDER BY c.first_name, c.last_name`,
+      [...debtValues, ...values]
+    );
+    const normalized = data.map(row => ({
+      ...row,
+      clienteId: Number(row.clienteId),
+      contratos: Number(row.contratos),
+      totalPagos: Number(row.totalPagos),
+      totalPagado: Number(row.totalPagado || 0),
+      adeudo: Number(row.adeudo || 0),
+    }));
+    res.json({
+      data: normalized,
+      resumen: {
+        totalClientes: normalized.length,
+        totalRecaudado: normalized.reduce((sum, row) => sum + row.totalPagado, 0),
+        totalAdeudos: normalized.reduce((sum, row) => sum + row.adeudo, 0),
+        clientesConAdeudo: normalized.filter(row => row.adeudo > 0).length,
+      },
+    });
+  } catch (err) {
+    console.error('Error building payment report:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/reportes/ingresos-mes', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const year = Number(req.query.anio) || new Date().getFullYear();
+    const [rows] = await db.query(
+      `SELECT month_payment AS mes,
+              year_payment AS anio,
+              pay_way AS formaPago,
+              COUNT(*) AS totalPagos,
+              SUM(amount) AS ingresosBrutos,
+              SUM(CASE WHEN require_tax = 1 THEN (amount - COALESCE(discount, 0)) * 0.16 ELSE 0 END) AS iva,
+              SUM(amount - COALESCE(discount, 0) + CASE WHEN require_tax = 1 THEN (amount - COALESCE(discount, 0)) * 0.16 ELSE 0 END) AS ingresosNetos
+       FROM contracts_payments
+       WHERE year_payment = ?
+       GROUP BY month_payment, year_payment, pay_way
+       ORDER BY CAST(month_payment AS UNSIGNED), pay_way`,
+      [String(year)]
+    );
+    const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const wayNames = { E: 'Efectivo', T: 'Transferencia', D: 'Depósito', C: 'Tarjeta' };
+    const byMonth = new Map();
+    for (const row of rows) {
+      const monthNumber = Number(row.mes);
+      if (monthNumber < 1 || monthNumber > 12) continue;
+      const monthKey = `${year}-${String(monthNumber).padStart(2, '0')}`;
+      const entry = byMonth.get(monthKey) || {
+        mes: monthNames[monthNumber - 1], anio: year, totalPagos: 0,
+        ingresosBrutos: 0, iva: 0, ingresosNetos: 0, ingresosPorForma: {},
+      };
+      const forma = wayNames[row.formaPago] || row.formaPago || 'Otro';
+      entry.totalPagos += Number(row.totalPagos || 0);
+      entry.ingresosBrutos += Number(row.ingresosBrutos || 0);
+      entry.iva += Number(row.iva || 0);
+      entry.ingresosNetos += Number(row.ingresosNetos || 0);
+      entry.ingresosPorForma[forma] = Number(row.ingresosNetos || 0);
+      byMonth.set(monthKey, entry);
+    }
+    const data = [...byMonth.values()];
+    const ingresosBrutos = data.reduce((sum, row) => sum + row.ingresosBrutos, 0);
+    const totalAnual = data.reduce((sum, row) => sum + row.ingresosNetos, 0);
+    const totalIva = data.reduce((sum, row) => sum + row.iva, 0);
+    const totalPagos = data.reduce((sum, row) => sum + row.totalPagos, 0);
+    const ingresosPorForma = {};
+    for (const row of data) {
+      for (const [forma, total] of Object.entries(row.ingresosPorForma)) {
+        ingresosPorForma[forma] = (ingresosPorForma[forma] || 0) + total;
+      }
+    }
+    res.json({
+      data,
+      resumen: { ingresosBrutos, totalAnual, totalIva, totalPagos, promedioPorMes: data.length ? totalAnual / data.length : 0, ingresosPorForma },
+    });
+  } catch (err) {
+    console.error('Error building monthly income report:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 /**
  * GET /api/data/dashboard/resumen
  * Retorna KPIs del dashboard
@@ -176,7 +308,7 @@ router.get('/dashboard/resumen', async (req, res) => {
       `SELECT 
         SUM(amount) as monto_dia,
         SUM(discount) as descuento_dia,
-        SUM(CASE WHEN require_tax = 1 THEN (amount - discount) * 0.16 ELSE 0 END) as iva_dia
+        SUM(CASE WHEN require_tax = 1 THEN (amount - COALESCE(discount, 0)) * 0.16 ELSE 0 END) as iva_dia
        FROM contracts_payments 
        WHERE DATE(date_payment) = CURDATE()`
     );
@@ -198,19 +330,27 @@ router.get('/dashboard/resumen', async (req, res) => {
 
 // Calcular atrasos (solo para contratos activos ligados a clientes activos)
     const [atrasosData] = await db.query(
-        `SELECT 
-          SUM(CASE WHEN DATEDIFF(CURDATE(), IFNULL(latest.ultimo_pago, cc.date_initial)) BETWEEN 30 AND 59 THEN 1 ELSE 0 END) as atraso1,
-          SUM(CASE WHEN DATEDIFF(CURDATE(), IFNULL(latest.ultimo_pago, cc.date_initial)) BETWEEN 60 AND 89 THEN 1 ELSE 0 END) as atraso2,
-          SUM(CASE WHEN DATEDIFF(CURDATE(), IFNULL(latest.ultimo_pago, cc.date_initial)) >= 90 THEN 1 ELSE 0 END) as atraso3,
-          SUM(CASE WHEN DATEDIFF(CURDATE(), IFNULL(latest.ultimo_pago, cc.date_initial)) >= 30 THEN 1 ELSE 0 END) as pendiente_total
-         FROM customers_contracts cc
-         JOIN customers c ON cc.customer_id = c.id
-         LEFT JOIN (
-           SELECT contract_id, MAX(date_payment) as ultimo_pago
-           FROM contracts_payments
-           GROUP BY contract_id
-         ) latest ON latest.contract_id = cc.id
-         WHERE cc.status = 1 AND c.status = 1`
+        `SELECT
+          SUM(CASE WHEN meses_atraso <= 0 THEN 1 ELSE 0 END) AS al_corriente,
+          SUM(CASE WHEN meses_atraso = 1 THEN 1 ELSE 0 END) AS atraso1,
+          SUM(CASE WHEN meses_atraso = 2 THEN 1 ELSE 0 END) AS atraso2,
+          SUM(CASE WHEN meses_atraso >= 3 THEN 1 ELSE 0 END) AS atraso3,
+          SUM(CASE WHEN meses_atraso > 0 THEN 1 ELSE 0 END) AS pendiente_total
+         FROM (
+           SELECT TIMESTAMPDIFF(MONTH,
+             COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
+             CURDATE()) AS meses_atraso
+           FROM customers_contracts cc
+           JOIN customers c ON cc.customer_id = c.id
+           LEFT JOIN (
+             SELECT contract_id,
+                    MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
+             FROM contracts_payments
+             WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
+             GROUP BY contract_id
+           ) latest ON latest.contract_id = cc.id
+           WHERE cc.status = 1 AND c.status = 1
+         ) overdue_periods`
     );
 
     res.json({
@@ -219,6 +359,7 @@ router.get('/dashboard/resumen', async (req, res) => {
       clientesSuspendidos: suspendedCount[0].count,
       pendientesPago: atrasosData[0].pendiente_total || 0,
       pendientesFotografia: pendientesFoto[0].count,
+      alCorriente: atrasosData[0].al_corriente || 0,
       atraso1Mes: atrasosData[0].atraso1 || 0,
       atraso2Meses: atrasosData[0].atraso2 || 0,
       atraso3Meses: atrasosData[0].atraso3 || 0,
@@ -240,10 +381,27 @@ router.get('/dashboard/resumen', async (req, res) => {
 router.get('/roles', async (req, res) => {
   try {
     const db = req.app.locals.db;
-    const [roles] = await db.query(`SELECT * FROM roles ORDER BY id`);
+    const [roles] = await db.query(
+      `SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id) AS users_count
+       FROM roles r ORDER BY r.id`
+    );
     res.json(roles);
   } catch (err) {
     console.error('Error fetching roles:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/groups', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const [groups] = await db.query(
+      `SELECT g.id, g.name, (SELECT COUNT(*) FROM users_groups ug WHERE ug.group_id = g.id) AS users_count
+       FROM auth_group g ORDER BY g.id`
+    );
+    res.json(groups);
+  } catch (err) {
+    console.error('Error fetching groups:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -268,7 +426,168 @@ router.get('/modules', async (req, res) => {
   }
 });
 
+function paymentFields(body) {
+  const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const paymentWays = { Efectivo: 'E', Transferencia: 'T', 'Depósito': 'D', Tarjeta: 'C' };
+  const monthNumber = months.indexOf(body.mes) + 1;
+  const paymentDate = String(body.fechaPago || '');
+  return {
+    contract_id: Number(body.contratoId),
+    amount: Number(body.monto),
+    discount: Number(body.descuento || 0),
+    require_tax: body.incluirIva ? 1 : 0,
+    date_payment: paymentDate.slice(0, 10),
+    time_payment: paymentDate.includes('T') ? paymentDate.slice(11, 19) || '00:00:00' : '00:00:00',
+    month_payment: String(monthNumber || Number(body.mes) || 0).padStart(2, '0'),
+    pay_way: paymentWays[body.formaPago] || String(body.formaPago || 'E').slice(0, 1).toUpperCase(),
+    observation: body.observaciones || '',
+    year_payment: String(body.anio || paymentDate.slice(0, 4)).slice(0, 4),
+  };
+}
+
+router.post('/pagos', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const payment = paymentFields(req.body);
+    if (!payment.contract_id || !payment.date_payment || !payment.year_payment || Number.isNaN(payment.amount)) {
+      return res.status(400).json({ error: 'Faltan datos requeridos del pago.' });
+    }
+    const folio = `S${Date.now()}`;
+    const [result] = await db.query(
+      `INSERT INTO contracts_payments (folio, amount, discount, require_tax, date_payment, time_payment, month_payment, pay_way, observation, status, contract_id, year_payment)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      [folio, payment.amount, payment.discount, payment.require_tax, payment.date_payment, payment.time_payment, payment.month_payment, payment.pay_way, payment.observation, payment.contract_id, payment.year_payment]
+    );
+    res.status(201).json({ success: true, id: result.insertId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/pagos/:id', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const payment = paymentFields(req.body);
+    const columns = {
+      contratoId: ['contract_id', payment.contract_id],
+      monto: ['amount', payment.amount],
+      descuento: ['discount', payment.discount],
+      incluirIva: ['require_tax', payment.require_tax],
+      fechaPago: ['date_payment', payment.date_payment],
+      mes: ['month_payment', payment.month_payment],
+      anio: ['year_payment', payment.year_payment],
+      formaPago: ['pay_way', payment.pay_way],
+      observaciones: ['observation', payment.observation],
+    };
+    const updates = Object.entries(columns).filter(([key]) => Object.hasOwn(req.body, key));
+    if (updates.length === 0) return res.status(400).json({ error: 'No hay campos para actualizar.' });
+    await db.query(`UPDATE contracts_payments SET ${updates.map(([, [column]]) => `${column} = ?`).join(', ')} WHERE id = ?`, [
+      ...updates.map(([, [, value]]) => value), req.params.id,
+    ]);
+    res.json({ success: true, message: 'Pago actualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// === ENDPOINTS DE CREACION Y EDICION DE CATALOGOS ===
+
+router.post('/antenas', async (req, res) => {
+  try {
+    const { nombre, numeroAntena, descripcion, activo } = req.body;
+    const [result] = await req.app.locals.db.query(
+      'INSERT INTO antennas (name, number, description, active, status) VALUES (?, ?, ?, ?, 1)',
+      [nombre || '', numeroAntena || '', descripcion || '', activo ? 1 : 0]
+    );
+    res.status(201).json({ success: true, id: result.insertId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/antenas/:id', async (req, res) => {
+  try {
+    const fields = { nombre: 'name', numeroAntena: 'number', descripcion: 'description', activo: 'active' };
+    const updates = Object.entries(fields).filter(([key]) => Object.hasOwn(req.body, key));
+    if (!updates.length) return res.status(400).json({ error: 'No hay campos para actualizar.' });
+    await req.app.locals.db.query(
+      `UPDATE antennas SET ${updates.map(([, column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
+      [...updates.map(([key]) => key === 'activo' ? (req.body[key] ? 1 : 0) : req.body[key] ?? ''), req.params.id]
+    );
+    res.json({ success: true, message: 'Antena actualizada' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/sectoriales', async (req, res) => {
+  try {
+    const { antenaId, nombre, activo } = req.body;
+    const [result] = await req.app.locals.db.query(
+      'INSERT INTO antennas_sectorials (name, active, status, antenna_id) VALUES (?, ?, 1, ?)',
+      [nombre || '', activo ? 1 : 0, antenaId]
+    );
+    res.status(201).json({ success: true, id: result.insertId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/sectoriales/:id', async (req, res) => {
+  try {
+    const fields = { antenaId: 'antenna_id', nombre: 'name', activo: 'active' };
+    const updates = Object.entries(fields).filter(([key]) => Object.hasOwn(req.body, key));
+    if (!updates.length) return res.status(400).json({ error: 'No hay campos para actualizar.' });
+    await req.app.locals.db.query(
+      `UPDATE antennas_sectorials SET ${updates.map(([, column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
+      [...updates.map(([key]) => key === 'activo' ? (req.body[key] ? 1 : 0) : req.body[key] ?? ''), req.params.id]
+    );
+    res.json({ success: true, message: 'Sectorial actualizada' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/servicios', async (req, res) => {
+  try {
+    const { nombre, descripcion, precio, activo } = req.body;
+    const [result] = await req.app.locals.db.query(
+      'INSERT INTO services (name, description, price, active, status) VALUES (?, ?, ?, ?, 1)',
+      [nombre || '', descripcion || '', Number(precio) || 0, activo ? 1 : 0]
+    );
+    res.status(201).json({ success: true, id: result.insertId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/servicios/:id', async (req, res) => {
+  try {
+    const fields = { nombre: 'name', descripcion: 'description', precio: 'price', activo: 'active' };
+    const updates = Object.entries(fields).filter(([key]) => Object.hasOwn(req.body, key));
+    if (!updates.length) return res.status(400).json({ error: 'No hay campos para actualizar.' });
+    await req.app.locals.db.query(
+      `UPDATE services SET ${updates.map(([, column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
+      [...updates.map(([key]) => key === 'activo' ? (req.body[key] ? 1 : 0) : key === 'precio' ? (Number(req.body[key]) || 0) : req.body[key] ?? ''), req.params.id]
+    );
+    res.json({ success: true, message: 'Servicio actualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // === ENDPOINTS DE ELIMINACION ===
+
+for (const [resource, table] of Object.entries({ antenas: 'antennas', sectoriales: 'antennas_sectorials', servicios: 'services' })) {
+  router.delete(`/${resource}/:id`, async (req, res) => {
+    try {
+      await req.app.locals.db.query(`DELETE FROM ${table} WHERE id = ?`, [req.params.id]);
+      res.json({ success: true, message: 'Registro eliminado' });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+}
 
 router.delete('/pagos/:id', async (req, res) => {
   try {
@@ -316,7 +635,10 @@ router.delete('/clientes/:id', async (req, res) => {
 router.post('/clientes', async (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { nombre, apellidos, direccion, comunidad, telefono, esCliente, activo } = req.body;
+    const {
+      nombre, apellidos, direccion, comunidad, telefono, esCliente, activo,
+      latitud, longitud, fotoCasaUrl, reciboUrl, ineFrenteUrl, ineReversoUrl,
+    } = req.body;
     const isCust = esCliente ? 1 : 0;
     const isAct = activo ? 1 : 0;
     
@@ -325,7 +647,7 @@ router.post('/clientes', async (req, res) => {
 
     const [result] = await db.query(
       `INSERT INTO customers (first_name, last_name, address, city, phone, is_customer, active, status, created, modified, latitude, longitude, photo, bill, ine1, ine2)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         nombre || '', 
         apellidos || '', 
@@ -337,12 +659,12 @@ router.post('/clientes', async (req, res) => {
         1, 
         now, 
         now,
-        0, // latitude
-        0, // longitude
-        '', // photo
-        '', // bill
-        '', // ine1
-        ''  // ine2
+        latitud ?? '',
+        longitud ?? '',
+        fotoCasaUrl ?? '',
+        reciboUrl ?? '',
+        ineFrenteUrl ?? '',
+        ineReversoUrl ?? '',
       ]
     );
     res.json({ success: true, id: result.insertId });
@@ -355,16 +677,36 @@ router.put('/clientes/:id', async (req, res) => {
   try {
     const db = req.app.locals.db;
     const { id } = req.params;
-    const { nombre, apellidos, direccion, comunidad, telefono, esCliente, activo } = req.body;
-    const isCust = esCliente ? 1 : 0;
-    const isAct = activo ? 1 : 0;
+    const fields = {
+      nombre: 'first_name',
+      apellidos: 'last_name',
+      direccion: 'address',
+      comunidad: 'city',
+      telefono: 'phone',
+      esCliente: 'is_customer',
+      activo: 'active',
+      latitud: 'latitude',
+      longitud: 'longitude',
+      fotoCasaUrl: 'photo',
+      reciboUrl: 'bill',
+      ineFrenteUrl: 'ine1',
+      ineReversoUrl: 'ine2',
+    };
+    const updates = Object.entries(fields)
+      .filter(([key]) => Object.hasOwn(req.body, key))
+      .map(([key, column]) => [column, req.body[key]]);
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No hay campos para actualizar.' });
+    }
+
     const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
-    
-    // Actualizar también la fecha de modificado
-    await db.query(
-      `UPDATE customers SET first_name=?, last_name=?, address=?, city=?, phone=?, is_customer=?, active=?, modified=? WHERE id=?`,
-      [nombre, apellidos, direccion || '', comunidad || '', telefono || '', isCust, isAct, now, id]
-    );
+    const assignments = updates.map(([column]) => `${column} = ?`);
+    assignments.push('modified = ?');
+    await db.query(`UPDATE customers SET ${assignments.join(', ')} WHERE id = ?`, [
+      ...updates.map(([column, value]) => ['is_customer', 'active'].includes(column) ? (value ? 1 : 0) : value ?? ''),
+      now,
+      id,
+    ]);
     res.json({ success: true, message: 'Cliente actualizado' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -374,20 +716,17 @@ router.put('/clientes/:id', async (req, res) => {
 router.post('/contratos', async (req, res) => {
   try {
     const db = req.app.locals.db;
-    const { clienteId, servicioId, sectorialId, antenaId, fechaInicio, status } = req.body;
+    const { clienteId, servicioId, sectorialId, fechaInicio, fechaFin, status } = req.body;
     
-    // Status (Activo = 1, Suspendido = 0, Cancelado = 2/3)
     let contractStatus = 1;
-    if (status === 'Suspendido') contractStatus = 0;
-    else if (status === 'Cancelado') contractStatus = 2; // O lo que uses en tu BD
+    let contractActive = 'A';
+    if (status === 'Suspendido') { contractStatus = 0; contractActive = 'S'; }
+    else if (status === 'Cancelado') { contractStatus = 2; contractActive = 'C'; }
 
-    const defaultAntennaNo = antenaId || 0; // Default en caso de que falte
-    const fallbackDateEnd = new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().slice(0, 10); // +1 año
-    
     const [result] = await db.query(
       `INSERT INTO customers_contracts (customer_id, service_id, sectorial_id, date_initial, date_end, status, active, antenna_no, contract_no)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [clienteId, servicioId, sectorialId, fechaInicio, fallbackDateEnd, contractStatus, contractStatus === 1 ? 1 : 0, defaultAntennaNo, String(Date.now()).slice(-6)]
+      [clienteId, servicioId, sectorialId, fechaInicio, fechaFin || null, contractStatus, contractActive, '', String(Date.now()).slice(-6)]
     );
     
     // Al mismo tiempo asegurar que el cliente tenga is_customer = 1 y el status = 1 (si esta activo)
@@ -408,14 +747,44 @@ router.put('/contratos/:id', async (req, res) => {
     const { clienteId, servicioId, sectorialId, fechaInicio, fechaFin, status } = req.body;
     
     let contractStatus = 1;
-    if (status === 'Suspendido') contractStatus = 0;
-    else if (status === 'Cancelado') contractStatus = 2;
+    let contractActive = 'A';
+    if (status === 'Suspendido') { contractStatus = 0; contractActive = 'S'; }
+    else if (status === 'Cancelado') { contractStatus = 2; contractActive = 'C'; }
 
     await db.query(
       `UPDATE customers_contracts SET customer_id=?, service_id=?, sectorial_id=?, date_initial=?, date_end=?, status=?, active=? WHERE id=?`,
-      [clienteId, servicioId, sectorialId, fechaInicio, fechaFin || null, contractStatus, contractStatus === 1 ? 1 : 0, id]
+      [clienteId, servicioId, sectorialId, fechaInicio, fechaFin || null, contractStatus, contractActive, id]
     );
     res.json({ success: true, message: 'Contrato actualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/contratos/:id/asignacion-red', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const contractId = Number(req.params.id);
+    const antennaId = Number(req.body.antennaId);
+    const sectorialId = Number(req.body.sectorialId);
+    if (!contractId || !antennaId || !sectorialId) {
+      return res.status(400).json({ error: 'Contrato, antena y sectorial son requeridos.' });
+    }
+
+    const [contracts] = await db.query(
+      'SELECT id FROM customers_contracts WHERE id = ? AND status = 1',
+      [contractId]
+    );
+    if (!contracts.length) return res.status(404).json({ error: 'No se encontró un contrato activo.' });
+
+    const [sectorials] = await db.query(
+      'SELECT id FROM antennas_sectorials WHERE id = ? AND antenna_id = ? AND active = 1',
+      [sectorialId, antennaId]
+    );
+    if (!sectorials.length) return res.status(400).json({ error: 'La sectorial no pertenece a la antena seleccionada.' });
+
+    await db.query('UPDATE customers_contracts SET sectorial_id = ? WHERE id = ?', [sectorialId, contractId]);
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

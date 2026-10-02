@@ -103,6 +103,13 @@ export class PagosComponent implements OnInit {
     observaciones: [''],
   });
 
+  get periodoPagoNoCoincide(): boolean {
+    const { mes, anio, fechaPago } = this.form.getRawValue();
+    if (!mes || !fechaPago) return false;
+    const fecha = new Date(`${fechaPago}T00:00:00`);
+    return mes !== this.meses[fecha.getMonth()] || Number(anio) !== fecha.getFullYear();
+  }
+
   constructor(
     private readonly pagosService: PagosService,
     private readonly contratosService: ContratosService,

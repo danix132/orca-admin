@@ -115,42 +115,26 @@ export class PagosService {
   }
 
   create(req: CrearPagoRequest): Observable<Pago> {
-    const contratoId = Number((req as any).contratoId) || 0;
-    const iva = req.incluirIva ? Math.round((req.monto - req.descuento) * 0.16 * 100) / 100 : 0;
-    const total = Math.round((req.monto - req.descuento + iva) * 100) / 100;
-    
-    const nuevo: Pago = {
-      id: this.nextId++,
-      contratoId,
-      clienteNombre: `Cliente ${contratoId}`,
-      antenaSectorial: 'Antena - Sectorial',
-      numeroAntena: `A-${contratoId}`,
-      monto: req.monto,
-      descuento: req.descuento,
-      iva,
-      total,
-      mes: req.mes,
-      anio: req.anio,
-      formaPago: req.formaPago as Pago['formaPago'],
-      fechaPago: req.fechaPago,
-      observaciones: req.observaciones,
-    };
-    
-    this.data.update(list => this.sortByFechaDesc([...list, nuevo]));
-    this.persist();
-    return of(nuevo);
+    return this.http.post<{ id: number }>(API_URL, req).pipe(
+      switchMap(({ id }) => this.refreshFromBackend().pipe(
+        map(payments => payments.find(payment => payment.id === id)!)
+      ))
+    );
   }
 
   update(id: number, req: Partial<Pago>): Observable<Pago> {
-    this.data.update(list => this.sortByFechaDesc(list.map(p => p.id === id ? { ...p, ...req } : p)));
-    this.persist();
-    return of(this.data().find(p => p.id === id)!).pipe(delay(300));
+    return this.http.put(`${API_URL}/${id}`, req).pipe(
+      switchMap(() => this.refreshFromBackend().pipe(
+        map(payments => payments.find(payment => payment.id === id)!)
+      ))
+    );
   }
 
   delete(id: number): Observable<void> {
-    this.data.update(list => list.filter(p => p.id !== id));
-    this.persist();
-    return of(undefined).pipe(delay(300));
+    return this.http.delete<void>(`${API_URL}/${id}`).pipe(tap(() => {
+      this.data.update(list => list.filter(payment => payment.id !== id));
+      this.persist();
+    }));
   }
 
   private persist(): void {
@@ -158,31 +142,31 @@ export class PagosService {
     this.changes.next(this.data());
   }
 
+  private refreshFromBackend(): Observable<Pago[]> {
+    return this.http.get<any[]>(API_URL).pipe(
+      map(remote => this.sortByFechaDesc((remote || [])
+        .filter((item): item is Record<string, any> => item != null)
+        .map(item => mapPaymentFromSQL(item)))),
+      tap(payments => {
+        this.data.set(payments);
+        this.nextId = nextNumericId(payments);
+        this.loaded = true;
+        this.persist();
+        this.ready$.next();
+      })
+    );
+  }
+
   private async syncFromBackend(): Promise<void> {
     try {
-      this.http.get<any[]>(API_URL)
-        .pipe(
-          tap(remote => {
-            if (remote && remote.length > 0) {
-              // Mapear los datos del SQL al modelo Angular
-              const mapped = remote
-                .filter((item): item is Record<string, any> => item != null)
-                .map(item => mapPaymentFromSQL(item));
-
-              this.data.set(this.sortByFechaDesc(mapped));
-              this.loaded = true;
-              this.ready$.next();
-            }
-          }),
-          catchError(err => {
-            console.error('Error sincronizando pagos desde backend:', err);
-            // Mostrar error para no enmascarar fallos de base de datos
-            alert('Error conectando con la base de datos de pagos. Revisa la consola o asegúrate de que el backend esté conectado a Aiven.');
-            this.loaded = true;
-            this.ready$.next();
-            return of([]);
-          })
-        )
+      this.refreshFromBackend()
+        .pipe(catchError(err => {
+          console.error('Error sincronizando pagos desde backend:', err);
+          alert('Error conectando con la base de datos de pagos. Revisa la consola o asegúrate de que el backend esté conectado a Aiven.');
+          this.loaded = true;
+          this.ready$.next();
+          return of([]);
+        }))
         .subscribe();
     } catch (err) {
       console.error('Error en syncFromBackend:', err);

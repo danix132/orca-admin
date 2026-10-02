@@ -12,6 +12,7 @@ const EMPTY_RESUMEN: DashboardResumen = {
   clientesSuspendidos: 0,
   pendientesPago: 0,
   pendientesFotografia: 0,
+  alCorriente: 0,
   atraso1Mes: 0,
   atraso2Meses: 0,
   atraso3Meses: 0,

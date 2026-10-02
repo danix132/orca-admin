@@ -1,8 +1,12 @@
 {
+  "scripts": {
+    "build": "npm ci --prefix backend && npm ci --prefix admin-app && npm run build --prefix admin-app",
+    "start": "npm start --prefix backend"
+  },
   "engines": {
     "node": "22.22.3"
   },
   "dependencies": {
-    "firebase": "^12.14.0"
+    "mysql2": "^3.24.5"
   }
 }

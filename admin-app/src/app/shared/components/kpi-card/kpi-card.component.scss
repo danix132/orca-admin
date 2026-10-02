@@ -103,6 +103,15 @@
     }
   }
 
+  &--orange {
+    &::before { background: linear-gradient(90deg, #ea580c, #f97316); }
+    .kpi-card__icon-wrap {
+      background: linear-gradient(135deg, rgba(234,88,12,.12), rgba(249,115,22,.06));
+      color: #c2410c;
+      box-shadow: 0 2px 10px rgba(234,88,12,.18);
+    }
+  }
+
   &--danger {
     &::before { background: linear-gradient(90deg, #dc2626, #ef4444); }
     .kpi-card__icon-wrap {

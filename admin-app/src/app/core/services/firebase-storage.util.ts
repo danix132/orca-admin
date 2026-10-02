@@ -1,5 +1,5 @@
-import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
-import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
+import { FirebaseApp, getApp, getApps, initializeApp } from '@firebase/app';
+import { getDownloadURL, getStorage, ref, uploadBytes } from '@firebase/storage';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyDBE5BnxAtd8pkgEGqK2jKCm77C4h-TDHU',

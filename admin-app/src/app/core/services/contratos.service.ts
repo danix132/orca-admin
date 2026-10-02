@@ -120,6 +120,15 @@ export class ContratosService {
     );
   }
 
+  assignNetwork(id: number, antennaId: number, sectorialId: number): Observable<void> {
+    return this.http.put<void>(`${API_URL}/${id}/asignacion-red`, { antennaId, sectorialId }).pipe(tap(() => {
+      this.data.update(contracts => contracts.map(contract => contract.id === id
+        ? { ...contract, antennaId, sectorialId }
+        : contract));
+      this.persist();
+    }));
+  }
+
   delete(id: number): Observable<void> {
     return this.http.delete<void>(`${API_URL}/${id}`).pipe(
       tap(() => {

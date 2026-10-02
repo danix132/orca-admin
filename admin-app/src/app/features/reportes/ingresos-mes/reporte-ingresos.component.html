@@ -69,6 +69,10 @@
               <th class="text-end">Ingresos Brutos</th>
               <th class="text-end">IVA</th>
               <th class="text-end">Ingresos Netos</th>
+              <th class="text-end">Efectivo</th>
+              <th class="text-end">Transferencia</th>
+              <th class="text-end">Depósito</th>
+              <th class="text-end">Tarjeta</th>
               <th>% del Total</th>
             </tr>
           </thead>
@@ -81,6 +85,10 @@
                 <td class="text-end">${{ r.ingresosBrutos | number:'1.2-2' }}</td>
                 <td class="text-end text-warning">${{ r.iva | number:'1.2-2' }}</td>
                 <td class="text-end fw-bold text-success">${{ r.ingresosNetos | number:'1.2-2' }}</td>
+                <td class="text-end">${{ r.ingresosPorForma['Efectivo'] || 0 | number:'1.2-2' }}</td>
+                <td class="text-end">${{ r.ingresosPorForma['Transferencia'] || 0 | number:'1.2-2' }}</td>
+                <td class="text-end">${{ r.ingresosPorForma['Depósito'] || 0 | number:'1.2-2' }}</td>
+                <td class="text-end">${{ r.ingresosPorForma['Tarjeta'] || 0 | number:'1.2-2' }}</td>
                 <td>
                   @if (resumen() && resumen()!.totalAnual > 0) {
                     <div class="d-flex align-items-center gap-2">
@@ -100,9 +108,13 @@
               <tr>
                 <td colspan="2" class="fw-bold">TOTAL {{ filtro.anio }}</td>
                 <td class="text-end fw-bold">{{ resumen()!.totalPagos }}</td>
-                <td class="text-end fw-bold">${{ (resumen()!.totalAnual + resumen()!.totalIva) | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.ingresosBrutos | number:'1.2-2' }}</td>
                 <td class="text-end fw-bold">${{ resumen()!.totalIva | number:'1.2-2' }}</td>
                 <td class="text-end fw-bold">${{ resumen()!.totalAnual | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.ingresosPorForma['Efectivo'] || 0 | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.ingresosPorForma['Transferencia'] || 0 | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.ingresosPorForma['Depósito'] || 0 | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold">${{ resumen()!.ingresosPorForma['Tarjeta'] || 0 | number:'1.2-2' }}</td>
                 <td>100%</td>
               </tr>
             </tfoot>

@@ -34,18 +34,15 @@ export class AntenasService {
   getAll(): Observable<Antena[]> {
     return this.http.get<any[]>('/api/data/antenas').pipe(
       map(remote => {
-        if (remote && remote.length > 0) {
-          const mapped = remote
-            .filter((item): item is Record<string, any> => item != null)
-            .map(item => mapAntennaFromSQL(item));
-          this.data.set(mapped);
-          writeStoredJson(STORAGE_KEY, mapped);
-          this.nextId = nextNumericId(mapped);
-          this.loaded = true;
-          this.ready$.next();
-          return mapped;
-        }
-        return this.data();
+        const mapped = (remote || [])
+          .filter((item): item is Record<string, any> => item != null)
+          .map(item => mapAntennaFromSQL(item));
+        this.data.set(mapped);
+        writeStoredJson(STORAGE_KEY, mapped);
+        this.nextId = nextNumericId(mapped);
+        this.loaded = true;
+        this.ready$.next();
+        return mapped;
       }),
       catchError(() => {
         const fallback = readStoredJson<Antena[]>(STORAGE_KEY, []);
@@ -67,22 +64,29 @@ export class AntenasService {
   }
 
   create(req: Omit<Antena, 'id'>): Observable<Antena> {
-    const nuevo: Antena = { ...req, id: this.nextId++ };
-    this.data.update(list => [...list, nuevo]);
-    this.persist();
-    return of(nuevo).pipe(delay(300));
+    return this.http.post<{ id: number }>('/api/data/antenas', req).pipe(map(({ id }) => {
+      const nuevo: Antena = { ...req, id };
+      this.data.update(list => [...list, nuevo]);
+      this.persist();
+      return nuevo;
+    }));
   }
 
   update(id: number, req: Partial<Antena>): Observable<Antena> {
-    this.data.update(list => list.map(a => a.id === id ? { ...a, ...req } : a));
-    this.persist();
-    return of(this.data().find(a => a.id === id)!).pipe(delay(300));
+    return this.http.put(`/api/data/antenas/${id}`, req).pipe(map(() => {
+      const existente = this.data().find(a => a.id === id) ?? { id, nombre: '', activo: false };
+      const actualizado = { ...existente, ...req, id };
+      this.data.update(list => list.map(a => a.id === id ? actualizado : a));
+      this.persist();
+      return actualizado;
+    }));
   }
 
   delete(id: number): Observable<void> {
-    this.data.update(list => list.filter(a => a.id !== id));
-    this.persist();
-    return of(undefined).pipe(delay(300));
+    return this.http.delete<void>(`/api/data/antenas/${id}`).pipe(map(() => {
+      this.data.update(list => list.filter(a => a.id !== id));
+      this.persist();
+    }));
   }
 
   private persist(): void {

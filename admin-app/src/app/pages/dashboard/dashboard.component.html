@@ -55,12 +55,15 @@
         </div>
       </div>
 
-      <div class="kpi-grid kpi-grid--3">
+      <div class="kpi-grid kpi-grid--4">
+        <app-kpi-card titulo="Al corriente" [valor]="r.alCorriente"
+          icono="bi-check-circle" color="success"
+          link="Ver clientes"></app-kpi-card>
         <app-kpi-card titulo="1 mes de atraso" [valor]="r.atraso1Mes"
           icono="bi-exclamation-circle" color="warning"
           link="Ver clientes"></app-kpi-card>
         <app-kpi-card titulo="2 meses de atraso" [valor]="r.atraso2Meses"
-          icono="bi-exclamation-triangle" color="danger"
+          icono="bi-exclamation-triangle" color="orange"
           link="Ver clientes"></app-kpi-card>
         <app-kpi-card titulo="3+ meses de atraso" [valor]="r.atraso3Meses"
           icono="bi-x-octagon" color="danger"

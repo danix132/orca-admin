@@ -1,18 +1,12 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { readFirebaseCollection } from '../../../core/services/firebase-rtdb.util';
+import { HttpClient } from '@angular/common/http';
 
 interface RoleRecord {
   id: number;
   name?: string;
   description?: string;
   status?: number | boolean;
-}
-
-interface RoleUserRecord {
-  id?: number;
-  role_id?: number;
-  user_id?: number;
 }
 
 @Component({
@@ -26,42 +20,22 @@ export class RolesComponent implements OnInit {
   roles = signal<Array<RoleRecord & { usersCount: number }>>([]);
   loading = signal(true);
 
+  constructor(private readonly http: HttpClient) {}
+
   isActiveStatus(value: unknown): boolean {
     return Number(value ?? 1) === 1;
   }
 
   ngOnInit(): void {
-    void this.load();
+    this.load();
   }
 
-  private async load(): Promise<void> {
+  private load(): void {
     this.loading.set(true);
-    try {
-      const [rolesRaw, rolesUserRaw] = await Promise.all([
-        readFirebaseCollection<RoleRecord>('roles'),
-        readFirebaseCollection<RoleUserRecord>('roles_user'),
-      ]);
-
-      const usersByRole = new Map<number, number>();
-      for (const relation of rolesUserRaw ?? []) {
-        const roleId = Number(relation.role_id ?? 0);
-        if (!roleId) continue;
-        usersByRole.set(roleId, (usersByRole.get(roleId) ?? 0) + 1);
-      }
-
-      const mapped = (rolesRaw ?? [])
-        .filter((item) => item != null)
-        .sort((a, b) => Number(a.id ?? 0) - Number(b.id ?? 0))
-        .map((role) => ({
-          ...role,
-          usersCount: usersByRole.get(Number(role.id)) ?? 0,
-        }));
-
-      this.roles.set(mapped);
-    } catch {
-      this.roles.set([]);
-    } finally {
-      this.loading.set(false);
-    }
+    this.http.get<Array<RoleRecord & { users_count: number }>>('/api/data/roles').subscribe({
+      next: (roles) => this.roles.set((roles || []).map(role => ({ ...role, usersCount: Number(role.users_count) || 0 }))),
+      error: () => { this.roles.set([]); this.loading.set(false); },
+      complete: () => this.loading.set(false),
+    });
   }
 }

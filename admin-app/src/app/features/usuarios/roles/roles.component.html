@@ -2,7 +2,7 @@
   <div class="page-header">
     <div>
       <h2 class="page-title">Roles</h2>
-      <span class="text-muted small">Datos leídos desde la colección <strong>roles</strong> del diagrama</span>
+      <span class="text-muted small">Datos leídos desde MySQL</span>
     </div>
   </div>
 
@@ -12,7 +12,7 @@
         <div class="spinner-border text-primary" role="status"></div>
       </div>
     } @else if (roles().length === 0) {
-      <div class="p-4 text-muted">No se encontraron roles en Firebase.</div>
+      <div class="p-4 text-muted">No se encontraron roles.</div>
     } @else {
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">

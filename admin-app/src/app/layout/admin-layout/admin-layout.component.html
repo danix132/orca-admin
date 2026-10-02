@@ -1,9 +1,21 @@
-<div class="admin-layout">
-  <app-sidebar></app-sidebar>
+<div class="admin-layout" [class.admin-layout--menu-open]="mobileMenuOpen()">
+  <button
+    type="button"
+    class="mobile-menu-toggle"
+    aria-controls="app-navigation"
+    [attr.aria-expanded]="mobileMenuOpen()"
+    [attr.aria-label]="mobileMenuOpen() ? 'Cerrar menú' : 'Abrir menú'"
+    (click)="toggleMobileMenu()">
+    <i class="bi" [class.bi-list]="!mobileMenuOpen()" [class.bi-x-lg]="mobileMenuOpen()"></i>
+  </button>
+  <app-sidebar id="app-navigation"></app-sidebar>
+  @if (mobileMenuOpen()) {
+    <button type="button" class="mobile-menu-backdrop" aria-label="Cerrar menú" (click)="closeMobileMenu()"></button>
+  }
   <div class="admin-layout__main">
     <app-header></app-header>
     <main class="admin-layout__content">
-      <router-outlet></router-outlet>
+      <router-outlet (activate)="closeMobileMenu()"></router-outlet>
     </main>
   </div>
 </div>

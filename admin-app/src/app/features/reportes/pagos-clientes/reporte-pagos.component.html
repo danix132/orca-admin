@@ -2,10 +2,10 @@
   <div class="page-header">
     <div>
       <h2 class="page-title">Reporte: Pagos por Cliente</h2>
-      <span class="text-muted small">Resumen de pagos y adeudos por cliente</span>
+      <span class="text-muted small">Pagos por cliente y ubicación de red</span>
     </div>
     <button class="btn btn-success" (click)="exportar()">
-      <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar CSV
+      <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar Excel
     </button>
   </div>
 
@@ -17,6 +17,20 @@
         <select class="form-select form-select-sm" [(ngModel)]="filtro.mes" aria-label="Filtro mes">
           <option value="">Todos</option>
           @for (m of meses; track m) { <option [value]="m">{{ m }}</option> }
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Antena</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtro.antenaId" (ngModelChange)="filtro.sectorialId = undefined; filtrarSectoriales()" aria-label="Filtro de antena">
+          <option [ngValue]="undefined">Todas</option>
+          @for (antena of antenas(); track antena.id) { <option [ngValue]="antena.id">{{ antena.nombre }}</option> }
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Sectorial</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtro.sectorialId" aria-label="Filtro de sectorial">
+          <option [ngValue]="undefined">Todas</option>
+          @for (sectorial of sectorialesFiltradas(); track sectorial.id) { <option [ngValue]="sectorial.id">{{ sectorial.nombre }}</option> }
         </select>
       </div>
       <div class="col-md-2">
@@ -35,7 +49,7 @@
       </div>
       <div class="col-md-auto d-flex gap-2">
         <button class="btn btn-primary btn-sm" (click)="cargar()"><i class="bi bi-search me-1"></i>Filtrar</button>
-        <button class="btn btn-outline-secondary btn-sm" (click)="filtro = {mes:''}; cargar()"><i class="bi bi-x-circle me-1"></i>Limpiar</button>
+        <button class="btn btn-outline-secondary btn-sm" (click)="filtro = {mes:''}; filtrarSectoriales(); cargar()"><i class="bi bi-x-circle me-1"></i>Limpiar</button>
       </div>
     </div>
   </div>
@@ -58,7 +72,7 @@
       <div class="col-md-3">
         <div class="card border-0 shadow-sm text-center py-3">
           <div class="text-warning fs-4 fw-bold">${{ resumen()!.totalAdeudos | number:'1.2-2' }}</div>
-          <div class="small text-muted">En adeudos</div>
+            <div class="small text-muted">Adeudo del mes actual</div>
         </div>
       </div>
       <div class="col-md-3">
@@ -80,7 +94,7 @@
         <table class="table table-hover align-middle">
           <thead class="table-light">
             <tr>
-              <th>Cliente</th><th>RFC</th><th>Contratos</th>
+              <th>Cliente</th><th>Antena - Sectorial</th><th>Contratos</th>
               <th class="text-end">N° Pagos</th><th class="text-end">Total Pagado</th>
               <th class="text-end">Adeudo</th><th>Status</th>
             </tr>
@@ -89,7 +103,7 @@
             @for (r of data(); track r.clienteId) {
               <tr>
                 <td class="fw-semibold">{{ r.clienteNombre }}</td>
-                <td class="small text-muted">{{ r.rfc }}</td>
+                <td class="small text-muted">{{ r.antenaSectorial || '-' }}</td>
                 <td class="small">{{ r.contratos }}</td>
                 <td class="text-end">{{ r.totalPagos }}</td>
                 <td class="text-end text-success fw-semibold">${{ r.totalPagado | number:'1.2-2' }}</td>

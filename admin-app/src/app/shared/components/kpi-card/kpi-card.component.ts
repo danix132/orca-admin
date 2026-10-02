@@ -28,7 +28,7 @@ export class KpiCardComponent {
   @Input() titulo = '';
   @Input() valor: number | string = 0;
   @Input() icono = 'bi-circle';
-  @Input() color: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'purple' = 'primary';
+  @Input() color: 'primary' | 'success' | 'warning' | 'orange' | 'danger' | 'info' | 'purple' = 'primary';
   @Input() subtitulo?: string;
   @Input() link?: string;
   @Input() prefijo = '';

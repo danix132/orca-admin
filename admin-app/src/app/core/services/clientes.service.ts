@@ -33,8 +33,8 @@ function mapCustomerFromSQL(raw: any): Cliente {
     telefono: raw.phone,
     direccion: raw.address || '',
     comunidad: raw.city || '',
-    latitud: raw.latitude ? Number(raw.latitude) : undefined,
-    longitud: raw.longitude ? Number(raw.longitude) : undefined,
+    latitud: raw.latitude !== null && raw.latitude !== undefined && raw.latitude !== '' ? Number(raw.latitude) : undefined,
+    longitud: raw.longitude !== null && raw.longitude !== undefined && raw.longitude !== '' ? Number(raw.longitude) : undefined,
     fotoCasaUrl: normalizeMediaUrl(raw.photo),
     reciboUrl: normalizeMediaUrl(raw.bill),
     ineFrenteUrl: normalizeMediaUrl(raw.ine1),
@@ -60,18 +60,15 @@ export class ClientesService {
     return this.http.get<any[]>('/api/data/clientes').pipe(
       timeout(5000),
       map(remote => {
-        if (remote && remote.length > 0) {
-          const mapped = remote
-            .filter((item): item is Record<string, any> => item != null)
-            .map(item => mapCustomerFromSQL(item));
-          const sorted = sortCustomersNewestFirst(mapped);
-          this.data.set(sorted);
-          writeStoredJson(STORAGE_KEY, sorted);
-          this.nextId = nextNumericId(sorted);
-          this.changes.next(sorted);
-          return sorted;
-        }
-        return this.data();
+        const mapped = (remote || [])
+          .filter((item): item is Record<string, any> => item != null)
+          .map(item => mapCustomerFromSQL(item));
+        const sorted = sortCustomersNewestFirst(mapped);
+        this.data.set(sorted);
+        writeStoredJson(STORAGE_KEY, sorted);
+        this.nextId = nextNumericId(sorted);
+        this.changes.next(sorted);
+        return sorted;
       }),
       catchError(() => {
         const fallback = readStoredJson<Cliente[]>(STORAGE_KEY, []);
@@ -151,6 +148,8 @@ export class ClientesService {
         this.nextId = nextNumericId(sorted);
         this.changes.next(sorted);
       } else {
+        this.data.set([]);
+        writeStoredJson(STORAGE_KEY, []);
         this.changes.next([]);
       }
     } catch (err) {

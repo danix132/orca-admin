@@ -2,7 +2,12 @@ import { Component, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Cliente } from '../../core/models/cliente.model';
+import { Contrato } from '../../core/models/contrato.model';
+import { Antena, Sectorial } from '../../core/models/antena.model';
 import { ClientesService } from '../../core/services/clientes.service';
+import { ContratosService } from '../../core/services/contratos.service';
+import { AntenasService } from '../../core/services/antenas.service';
+import { SectorialesService } from '../../core/services/sectoriales.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
@@ -13,6 +18,7 @@ import { ToggleSwitchComponent } from '../../shared/components/toggle-switch/tog
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { MapPickerComponent } from '../../shared/components/map-picker/map-picker.component';
 import { uploadFileToFirebaseStorage } from '../../core/services/firebase-storage.util';
+import { DropdownAction } from '../../shared/components/action-dropdown/action-dropdown.component';
 
 @Component({
   selector: 'app-clientes',
@@ -36,6 +42,12 @@ export class ClientesComponent implements OnInit {
   showFotoModal = signal(false);
   showDocsModal = signal(false);
   showUbicacionModal = signal(false);
+  showRedModal = signal(false);
+  contratosRed = signal<Contrato[]>([]);
+  antenas = signal<Antena[]>([]);
+  sectoriales = signal<Sectorial[]>([]);
+  sectorialesFiltradas = signal<Sectorial[]>([]);
+  clienteRed = signal<Cliente | null>(null);
   editingId = signal<number | null>(null);
   deletingId = signal<number | null>(null);
 
@@ -43,6 +55,12 @@ export class ClientesComponent implements OnInit {
   readonly pageSize = 10;
 
   searchTerm = '';
+
+  readonly accionesCliente: DropdownAction[] = [
+    { label: 'Asignar antena / sectorial', icon: 'bi-wifi', action: 'red' },
+    { label: 'Editar', icon: 'bi-pencil', action: 'edit' },
+    { label: 'Eliminar', icon: 'bi-trash', action: 'delete', danger: true },
+  ];
 
   // Cliente actual para vista de foto/ubicación
   clienteActual = signal<Cliente | null>(null);  docActualUrl = signal<string | undefined>(undefined);
@@ -54,6 +72,12 @@ export class ClientesComponent implements OnInit {
     comunidad: ['', Validators.required],
     telefono: [''],
     activo: [true],
+  });
+
+  readonly redForm = this.fb.nonNullable.group({
+    contratoId: [0, Validators.min(1)],
+    antenaId: [0, Validators.min(1)],
+    sectorialId: [0, Validators.min(1)],
   });
 
   // Archivos de imágenes
@@ -74,11 +98,22 @@ export class ClientesComponent implements OnInit {
 
   constructor(
     private readonly clientesService: ClientesService,
+    private readonly contratosService: ContratosService,
+    private readonly antenasService: AntenasService,
+    private readonly sectorialesService: SectorialesService,
     private readonly notifications: NotificationService,
     private readonly fb: FormBuilder,
   ) {}
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    this.load();
+    this.contratosService.getAll().subscribe(data => this.contratosRed.set(data));
+    this.antenasService.getAll().subscribe(data => this.antenas.set(data.filter(a => a.activo)));
+    this.sectorialesService.getAll().subscribe(data => {
+      this.sectoriales.set(data.filter(s => s.activo));
+      this.actualizarSectoriales(Number(this.redForm.controls.antenaId.value));
+    });
+  }
 
   load(): void {
     this.loading.set(true);
@@ -134,6 +169,53 @@ export class ClientesComponent implements OnInit {
   onAction(action: string, c: Cliente): void {
     if (action === 'edit') this.openEdit(c);
     if (action === 'delete') { this.deletingId.set(c.id); this.showConfirm.set(true); }
+    if (action === 'red') this.openRedAssignment(c);
+  }
+
+  openRedAssignment(cliente: Cliente): void {
+    const contratosActivos = this.contratosRed().filter(c => c.clienteId === cliente.id && c.status === 'Activo');
+    if (contratosActivos.length === 0) {
+      this.notifications.error('El cliente no tiene un contrato activo para asignar antena y sectorial.');
+      return;
+    }
+    this.clienteRed.set(cliente);
+    this.contratosRed.set(contratosActivos);
+    const contrato = contratosActivos[0];
+    const antennaId = Number(contrato.antenaId) || 0;
+    this.redForm.setValue({ contratoId: contrato.id, antenaId: antennaId, sectorialId: Number(contrato.sectorialId) || 0 });
+    this.actualizarSectoriales(antennaId);
+    this.showRedModal.set(true);
+  }
+
+  cambiarContratoRed(event: Event): void {
+    const contrato = this.contratosRed().find(c => c.id === Number((event.target as HTMLSelectElement).value));
+    if (!contrato) return;
+    const antennaId = Number(contrato.antenaId) || 0;
+    this.redForm.patchValue({ antenaId: antennaId, sectorialId: Number(contrato.sectorialId) || 0 });
+    this.actualizarSectoriales(antennaId);
+  }
+
+  cambiarAntenaRed(event: Event): void {
+    const antennaId = Number((event.target as HTMLSelectElement).value) || 0;
+    this.redForm.patchValue({ antenaId: antennaId, sectorialId: 0 });
+    this.actualizarSectoriales(antennaId);
+  }
+
+  actualizarSectoriales(antennaId: number): void {
+    this.sectorialesFiltradas.set(this.sectoriales().filter(s => s.antenaId === antennaId));
+  }
+
+  guardarAsignacionRed(): void {
+    if (this.redForm.invalid) { this.redForm.markAllAsTouched(); return; }
+    const { contratoId, antenaId, sectorialId } = this.redForm.getRawValue();
+    this.contratosService.assignNetwork(contratoId, antenaId, sectorialId).subscribe({
+      next: () => {
+        this.notifications.success('Antena y sectorial asignadas al contrato.');
+        this.showRedModal.set(false);
+        this.contratosService.getAll().subscribe(data => this.contratosRed.set(data));
+      },
+      error: () => this.notifications.error('No se pudo guardar la asignación de red.'),
+    });
   }
 
   async save(): Promise<void> {

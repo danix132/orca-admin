@@ -166,6 +166,11 @@
           @for (m of meses; track m) { <option [value]="m">{{ m }}</option> }
         </select>
         <div class="invalid-feedback">El mes es requerido.</div>
+        @if (periodoPagoNoCoincide) {
+          <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small">
+            El periodo {{ form.value.mes }} {{ form.value.anio }} difiere de la fecha del cobro. Confirma que sea el periodo que deseas registrar.
+          </div>
+        }
       </div>
       <div class="col-md-6">
         <label class="form-label fw-semibold" for="anio-pago-select">Año <span class="text-danger">*</span></label>
@@ -176,7 +181,7 @@
       <div class="col-md-6">
         <label class="form-label fw-semibold" for="fechaPago-input">Fecha de pago <span class="text-danger">*</span></label>
         <input id="fechaPago-input" type="date" class="form-control" formControlName="fechaPago"
-               [class.is-invalid]="hasError('fechaPago','required')" aria-required="true" />
+           [class.is-invalid]="hasError('fechaPago','required')" aria-required="true" />
         <div class="invalid-feedback">La fecha es requerida.</div>
       </div>
       <div class="col-md-6">

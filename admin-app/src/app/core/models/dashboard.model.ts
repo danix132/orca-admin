@@ -4,6 +4,7 @@ export interface DashboardResumen {
   clientesSuspendidos: number;
   pendientesPago: number;
   pendientesFotografia: number;
+  alCorriente: number;
   atraso1Mes: number;
   atraso2Meses: number;
   atraso3Meses: number;
