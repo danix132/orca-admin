@@ -40,15 +40,54 @@ export class ReporteIngresosComponent implements OnInit {
     });
   }
 
-  exportar(): void {
-    const headers = ['Mes','Año','Total Pagos','Ingresos Brutos','IVA','Ingresos Netos','Efectivo','Transferencia','Depósito','Tarjeta'];
-    const rows = this.data().map(r => [r.mes, r.anio, r.totalPagos, r.ingresosBrutos.toFixed(2), r.iva.toFixed(2), r.ingresosNetos.toFixed(2),
-      ...['Efectivo', 'Transferencia', 'Depósito', 'Tarjeta'].map(method => (r.ingresosPorForma[method] || 0).toFixed(2))]);
-    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+  async exportar(): Promise<void> {
+    const exceljsModule = await import('exceljs') as typeof import('exceljs') & { default?: typeof import('exceljs') };
+    const ExcelJS = exceljsModule.default ?? exceljsModule;
+    const rows = this.data().map(r => ({
+      Mes: r.mes,
+      Año: r.anio,
+      Total_Pagos: r.totalPagos,
+      Ingresos_Brutos: r.ingresosBrutos,
+      IVA: r.iva,
+      Ingresos_Netos: r.ingresosNetos,
+      Efectivo: r.ingresosPorForma['Efectivo'] || 0,
+      Transferencia: r.ingresosPorForma['Transferencia'] || 0,
+      Deposito: r.ingresosPorForma['Depósito'] || 0,
+      Tarjeta: r.ingresosPorForma['Tarjeta'] || 0,
+    }));
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Ingresos por mes');
+    worksheet.columns = [
+      { header: 'Mes', key: 'Mes', width: 16 },
+      { header: 'Año', key: 'Año', width: 10 },
+      { header: 'Total Pagos', key: 'Total_Pagos', width: 14 },
+      { header: 'Ingresos Brutos', key: 'Ingresos_Brutos', width: 18 },
+      { header: 'IVA', key: 'IVA', width: 14 },
+      { header: 'Ingresos Netos', key: 'Ingresos_Netos', width: 18 },
+      { header: 'Efectivo', key: 'Efectivo', width: 16 },
+      { header: 'Transferencia', key: 'Transferencia', width: 16 },
+      { header: 'Depósito', key: 'Deposito', width: 16 },
+      { header: 'Tarjeta', key: 'Tarjeta', width: 16 },
+    ];
+    worksheet.addRows(rows);
+    worksheet.getRow(1).font = { bold: true };
+    worksheet.autoFilter = { from: 'A1', to: 'J1' };
+    worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+    for (const column of worksheet.columns.slice(3)) {
+      column.numFmt = '$#,##0.00';
+    }
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer as BlobPart], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'reporte-ingresos.csv'; a.click();
-    URL.revokeObjectURL(url);
+    a.href = url;
+    a.download = 'reporte-ingresos.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
