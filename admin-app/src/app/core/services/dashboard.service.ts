@@ -1,10 +1,11 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map } from 'rxjs/operators';
 import { DashboardResumen } from '../models/dashboard.model';
 
 const API_URL = '/api/data/dashboard/resumen';
+const API_BASE_URL = '/api/data/dashboard';
 
 const EMPTY_RESUMEN: DashboardResumen = {
   clientesConContrato: 0,
@@ -26,12 +27,18 @@ const EMPTY_RESUMEN: DashboardResumen = {
 export class DashboardService {
   constructor(private http: HttpClient) { }
 
-  getResumen(): Observable<DashboardResumen> {
-    return this.http.get<any>(API_URL).pipe(
+  getResumen(fecha: string): Observable<DashboardResumen> {
+    return this.http.get<any>(API_URL, { params: { fecha } }).pipe(
       catchError(err => {
         console.error('Error fetching dashboard resumen:', err);
         return of(EMPTY_RESUMEN);
       })
+    );
+  }
+
+  getClientesAtraso(nivel: string): Observable<number[]> {
+    return this.http.get<{ clienteIds: number[] }>(`${API_BASE_URL}/clientes-atraso`, { params: { nivel } }).pipe(
+      map(response => response.clienteIds || []),
     );
   }
 }

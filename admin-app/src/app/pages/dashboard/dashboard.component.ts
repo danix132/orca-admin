@@ -1,6 +1,6 @@
 import { Component, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { DashboardResumen } from '../../core/models/dashboard.model';
 import { KpiCardComponent } from '../../shared/components/kpi-card/kpi-card.component';
@@ -17,12 +17,26 @@ export class DashboardComponent implements OnInit {
   readonly loading = signal(true);
   readonly fechaActual = new Date();
 
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly router: Router,
+  ) {}
 
   ngOnInit(): void {
-    this.dashboardService.getResumen().subscribe({
+    this.dashboardService.getResumen(this.getFechaLocal()).subscribe({
       next: (data) => { this.resumen.set(data); this.loading.set(false); },
       error: () => this.loading.set(false),
     });
+  }
+
+  verClientesAtraso(nivel: string): void {
+    void this.router.navigate(['/clientes'], { queryParams: { atraso: nivel } });
+  }
+
+  private getFechaLocal(): string {
+    const year = this.fechaActual.getFullYear();
+    const month = String(this.fechaActual.getMonth() + 1).padStart(2, '0');
+    const day = String(this.fechaActual.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
 }

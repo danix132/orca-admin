@@ -1,6 +1,7 @@
 import { Component, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { Cliente } from '../../core/models/cliente.model';
 import { Contrato } from '../../core/models/contrato.model';
 import { Antena, Sectorial } from '../../core/models/antena.model';
@@ -19,6 +20,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 import { MapPickerComponent } from '../../shared/components/map-picker/map-picker.component';
 import { uploadFileToFirebaseStorage } from '../../core/services/firebase-storage.util';
 import { DropdownAction } from '../../shared/components/action-dropdown/action-dropdown.component';
+import { DashboardService } from '../../core/services/dashboard.service';
 
 @Component({
   selector: 'app-clientes',
@@ -53,6 +55,8 @@ export class ClientesComponent implements OnInit {
 
   currentPage = signal(1);
   readonly pageSize = 10;
+  private readonly clientesAtrasoIds = signal<Set<number> | null>(null);
+  readonly filtroAtrasoTitulo = signal<string | null>(null);
 
   searchTerm = '';
 
@@ -98,6 +102,8 @@ export class ClientesComponent implements OnInit {
 
   constructor(
     private readonly clientesService: ClientesService,
+    private readonly dashboardService: DashboardService,
+    private readonly route: ActivatedRoute,
     private readonly contratosService: ContratosService,
     private readonly antenasService: AntenasService,
     private readonly sectorialesService: SectorialesService,
@@ -106,7 +112,37 @@ export class ClientesComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.load();
+    this.route.queryParamMap.subscribe(params => {
+      const nivel = params.get('atraso');
+      const titulos: Record<string, string> = {
+        'al-corriente': 'Al corriente',
+        '1-mes': '1 mes de atraso',
+        '2-meses': '2 meses de atraso',
+        '3-mas': '3+ meses de atraso',
+      };
+      if (!nivel) {
+        this.clientesAtrasoIds.set(null);
+        this.filtroAtrasoTitulo.set(null);
+        this.load();
+      } else if (titulos[nivel]) {
+        this.loading.set(true);
+        this.filtroAtrasoTitulo.set(titulos[nivel]);
+        this.dashboardService.getClientesAtraso(nivel).subscribe({
+          next: ids => {
+            this.clientesAtrasoIds.set(new Set(ids));
+            this.load();
+          },
+          error: () => {
+            this.loading.set(false);
+            this.notifications.error('No se pudieron cargar los clientes con atraso.');
+          },
+        });
+      } else {
+        this.clientesAtrasoIds.set(new Set());
+        this.filtroAtrasoTitulo.set('Filtro de atraso no válido');
+        this.load();
+      }
+    });
     this.contratosService.getAll().subscribe(data => this.contratosRed.set(data));
     this.antenasService.getAll().subscribe(data => this.antenas.set(data.filter(a => a.activo)));
     this.sectorialesService.getAll().subscribe(data => {
@@ -120,7 +156,7 @@ export class ClientesComponent implements OnInit {
     this.clientesService.getAll().subscribe({
       next: (data) => {
         this.clientes.set(data);
-        this.filtrados.set(data);
+        this.filtrados.set(this.filtrarClientesAtraso(data));
         this.loading.set(false);
       },
     });
@@ -130,13 +166,18 @@ export class ClientesComponent implements OnInit {
     const term = (event.target as HTMLInputElement).value;
     this.searchTerm = term;
     if (!term.trim()) {
-      this.filtrados.set(this.clientes());
+      this.filtrados.set(this.filtrarClientesAtraso(this.clientes()));
     } else {
       this.clientesService.search(term).subscribe(data => {
-        this.filtrados.set(data);
+        this.filtrados.set(this.filtrarClientesAtraso(data));
         this.currentPage.set(1);
       });
     }
+  }
+
+  private filtrarClientesAtraso(clientes: Cliente[]): Cliente[] {
+    const ids = this.clientesAtrasoIds();
+    return ids ? clientes.filter(cliente => ids.has(cliente.id)) : clientes;
   }
 
   get paginados(): Cliente[] {

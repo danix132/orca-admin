@@ -22,12 +22,16 @@ function request(query, db, body = {}, id = '12') {
 
 test('dashboard counts customers with current active and suspended contracts', async () => {
   const queries = [];
+  let paymentParams;
   const db = {
-    async query(sql) {
+    async query(sql, params) {
       queries.push(sql);
       if (/COUNT\(DISTINCT c\.id\)/.test(sql)) return [[{ count: 626 }], []];
       if (/COUNT\(DISTINCT customer_id\)/.test(sql)) return [[{ count: 67 }], []];
-      if (/SUM\(amount\) as monto_dia/.test(sql)) return [[{ monto_dia: 3350, descuento_dia: 0, iva_dia: 0 }], []];
+      if (/SUM\(amount\) as monto_dia/.test(sql)) {
+        paymentParams = params;
+        return [[{ monto_dia: 3350, descuento_dia: 0, iva_dia: 0 }], []];
+      }
       if (/FROM customers\s+WHERE status = 1 AND \(photo IS NULL OR photo =/.test(sql)) return [[{ count: 140 }], []];
       if (/pendiente_total/.test(sql)) {
         return [[{ al_corriente: 0, atraso1: 0, atraso2: 0, atraso3: 0, pendiente_total: 0 }], []];
@@ -37,7 +41,7 @@ test('dashboard counts customers with current active and suspended contracts', a
   };
   const res = response();
 
-  await handlers.get('/dashboard/resumen')(request({}, db), res);
+  await handlers.get('/dashboard/resumen')(request({ fecha: '2026-10-02' }, db), res);
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.clientesActivos, 626);
@@ -48,9 +52,35 @@ test('dashboard counts customers with current active and suspended contracts', a
   assert.match(queries[0], /cc\.status = 1 AND cc\.active = 'A'/);
   assert.match(queries[0], /c\.status = 1/);
   assert.match(queries[1], /status = 1 AND active = 'S'/);
+  assert.match(queries[2], /date_payment = COALESCE\(\?, CURDATE\(\)\)/);
+  assert.deepEqual(paymentParams, ['2026-10-02']);
   assert.match(queries[3], /EXISTS/);
   assert.match(queries[3], /cc\.active = 'A'/);
   assert.match(queries[4], /cc\.active = 'A'/);
+});
+
+test('dashboard overdue customer list uses the selected current-contract bucket', async () => {
+  let querySql;
+  const db = { async query(sql) { querySql = sql; return [[{ customer_id: '14' }, { customer_id: 27 }], []]; } };
+  const res = response();
+
+  await handlers.get('/dashboard/clientes-atraso')(request({ nivel: '1-mes' }, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.clienteIds, [14, 27]);
+  assert.match(querySql, /cc\.status = 1 AND cc\.active = 'A' AND c\.status = 1/);
+  assert.match(querySql, /WHERE meses_atraso = 1/);
+});
+
+test('dashboard overdue customer list rejects unsupported buckets', async () => {
+  let queryCount = 0;
+  const db = { async query() { queryCount += 1; return [[], []]; } };
+  const res = response();
+
+  await handlers.get('/dashboard/clientes-atraso')(request({ nivel: 'all' }, db), res);
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(queryCount, 0);
 });
 
 test('monthly income groups payment methods and annual totals', async () => {

@@ -2,7 +2,7 @@
   <div class="page-header">
     <div>
       <h2 class="page-title">Clientes</h2>
-      <span class="text-muted small">Gestión de clientes del sistema</span>
+      <span class="text-muted small">{{ filtroAtrasoTitulo() ? 'Filtro de atraso: ' + filtroAtrasoTitulo() : 'Gestión de clientes del sistema' }}</span>
     </div>
     <button class="btn btn-primary" (click)="openNew()">
       <i class="bi bi-plus-lg me-1"></i>Nuevo +

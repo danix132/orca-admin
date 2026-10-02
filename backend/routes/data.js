@@ -320,14 +320,19 @@ router.get('/dashboard/resumen', async (req, res) => {
       const activeCount = [{ count: activeCountVal }];
       const suspendedCount = [{ count: suspendedCountVal }];
 
-    // Pagos del dia
+    const fechaResumen = typeof req.query.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha)
+      ? req.query.fecha
+      : null;
+
+    // Use the browser's local calendar day when provided.
     const [todayPayments] = await db.query(
       `SELECT 
         SUM(amount) as monto_dia,
         SUM(discount) as descuento_dia,
         SUM(CASE WHEN require_tax = 1 THEN (amount - COALESCE(discount, 0)) * 0.16 ELSE 0 END) as iva_dia
        FROM contracts_payments 
-       WHERE DATE(date_payment) = CURDATE()`
+      WHERE date_payment = COALESCE(?, CURDATE())`,
+          [fechaResumen]
     );
 
     const monto = Number(todayPayments[0].monto_dia || 0);
@@ -390,6 +395,44 @@ router.get('/dashboard/resumen', async (req, res) => {
     });
   } catch (err) {
     console.error('Error building dashboard resumen:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/dashboard/clientes-atraso', async (req, res) => {
+  try {
+    const levels = {
+      'al-corriente': '<= 0',
+      '1-mes': '= 1',
+      '2-meses': '= 2',
+      '3-mas': '>= 3',
+    };
+    const condition = levels[req.query.nivel];
+    if (!condition) return res.status(400).json({ error: 'Nivel de atraso no válido.' });
+
+    const [rows] = await req.app.locals.db.query(
+      `SELECT DISTINCT customer_id
+       FROM (
+         SELECT cc.customer_id,
+                TIMESTAMPDIFF(MONTH,
+                  COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
+                  CURDATE()) AS meses_atraso
+         FROM customers_contracts cc
+         JOIN customers c ON cc.customer_id = c.id
+         LEFT JOIN (
+           SELECT contract_id,
+                  MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
+           FROM contracts_payments
+           WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
+           GROUP BY contract_id
+         ) latest ON latest.contract_id = cc.id
+         WHERE cc.status = 1 AND cc.active = 'A' AND c.status = 1
+       ) overdue_periods
+       WHERE meses_atraso ${condition}`
+    );
+    res.json({ clienteIds: rows.map(row => Number(row.customer_id)) });
+  } catch (err) {
+    console.error('Error fetching overdue customers:', err);
     res.status(500).json({ error: err.message });
   }
 });
