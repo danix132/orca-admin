@@ -29,7 +29,7 @@ async function bootstrap() {
   app.use('/customers', requireAuth(), express.static(path.join(__dirname, '..', 'customers')));
   // La BD guarda rutas relativas como "customers/archivo.jpg"; servirlas
   // desde fotos/ localmente o desde el volumen indicado en Railway.
-  const customerMediaDir = process.env.CUSTOMER_MEDIA_DIR || path.join(__dirname, '..', 'fotos');
+  const customerMediaDir = process.env.CUSTOMER_MEDIA_DIR || path.join(__dirname, '..', 'fotos', 'customers');
   app.use('/customers', requireAuth(), express.static(customerMediaDir));
 
   // Rutas públicas
