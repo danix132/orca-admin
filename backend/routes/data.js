@@ -299,12 +299,20 @@ router.get('/dashboard/resumen', async (req, res) => {
   try {
     const db = req.app.locals.db;
 
-          // Activos (Clientes principales cuyo status es 1)
-      const [activeCountData] = await db.query('SELECT COUNT(*) as count FROM customers WHERE status = 1');
+          // Match the legacy dashboard's current active customer cohort.
+      const [activeCountData] = await db.query(
+        `SELECT COUNT(DISTINCT c.id) as count
+         FROM customers_contracts cc
+         INNER JOIN customers c ON c.id = cc.customer_id
+         WHERE cc.status = 1 AND cc.active = 'A'
+           AND c.status = 1`
+      );
       const activeCountVal = activeCountData[0].count;
   
-      // Suspendidos (Solo contratos explícitamente marcados S)
-      const [suspendedCountData] = await db.query("SELECT COUNT(DISTINCT customer_id) as count FROM customers_contracts WHERE active = 'S'");
+      // Match the legacy dashboard by excluding non-current suspended contracts.
+      const [suspendedCountData] = await db.query(
+        "SELECT COUNT(DISTINCT customer_id) as count FROM customers_contracts WHERE status = 1 AND active = 'S'"
+      );
       const suspendedCountVal = suspendedCountData[0].count;
 
       // Con contrato
@@ -327,17 +335,19 @@ router.get('/dashboard/resumen', async (req, res) => {
     const iva = Number(todayPayments[0].iva_dia || 0);
     const totalNeto = monto - desc + iva;
 
-// Calcular pendientes de fotografia (clientes activos sin todas las fotos necesarias)
+// Match the legacy dashboard: pending photography means the photo is missing
+// for a customer with a current active contract.
       const [pendientesFoto] = await db.query(
         `SELECT COUNT(*) as count FROM customers
-         WHERE status = 1 
-         AND (photo IS NULL OR photo = '' 
-         OR bill IS NULL OR bill = ''
-         OR ine1 IS NULL OR ine1 = ''
-         OR ine2 IS NULL OR ine2 = '')`
+         WHERE status = 1 AND (photo IS NULL OR photo = '')
+         AND EXISTS (
+           SELECT 1 FROM customers_contracts cc
+           WHERE cc.customer_id = customers.id AND cc.status = 1 AND cc.active = 'A'
+         )
+         `
     );
 
-// Calcular atrasos (solo para contratos activos ligados a clientes activos)
+// Calculate overdue periods only for current active contracts and customers.
     const [atrasosData] = await db.query(
         `SELECT
           SUM(CASE WHEN meses_atraso <= 0 THEN 1 ELSE 0 END) AS al_corriente,
@@ -358,7 +368,8 @@ router.get('/dashboard/resumen', async (req, res) => {
              WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
              GROUP BY contract_id
            ) latest ON latest.contract_id = cc.id
-           WHERE cc.status = 1 AND c.status = 1
+           WHERE cc.status = 1 AND cc.active = 'A'
+             AND c.status = 1
          ) overdue_periods`
     );
 

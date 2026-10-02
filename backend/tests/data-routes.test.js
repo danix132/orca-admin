@@ -20,6 +20,39 @@ function request(query, db, body = {}, id = '12') {
   return { query, body, params: { id }, app: { locals: { db } } };
 }
 
+test('dashboard counts customers with current active and suspended contracts', async () => {
+  const queries = [];
+  const db = {
+    async query(sql) {
+      queries.push(sql);
+      if (/COUNT\(DISTINCT c\.id\)/.test(sql)) return [[{ count: 626 }], []];
+      if (/COUNT\(DISTINCT customer_id\)/.test(sql)) return [[{ count: 67 }], []];
+      if (/SUM\(amount\) as monto_dia/.test(sql)) return [[{ monto_dia: 3350, descuento_dia: 0, iva_dia: 0 }], []];
+      if (/FROM customers\s+WHERE status = 1 AND \(photo IS NULL OR photo =/.test(sql)) return [[{ count: 140 }], []];
+      if (/pendiente_total/.test(sql)) {
+        return [[{ al_corriente: 0, atraso1: 0, atraso2: 0, atraso3: 0, pendiente_total: 0 }], []];
+      }
+      assert.fail(`Unexpected dashboard query: ${sql}`);
+    },
+  };
+  const res = response();
+
+  await handlers.get('/dashboard/resumen')(request({}, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.clientesActivos, 626);
+  assert.equal(res.body.clientesSuspendidos, 67);
+  assert.equal(res.body.clientesConContrato, 693);
+  assert.equal(res.body.pendientesFotografia, 140);
+  assert.match(queries[0], /cc\.status = 1 AND cc\.active = 'A'/);
+  assert.match(queries[0], /cc\.status = 1 AND cc\.active = 'A'/);
+  assert.match(queries[0], /c\.status = 1/);
+  assert.match(queries[1], /status = 1 AND active = 'S'/);
+  assert.match(queries[3], /EXISTS/);
+  assert.match(queries[3], /cc\.active = 'A'/);
+  assert.match(queries[4], /cc\.active = 'A'/);
+});
+
 test('monthly income groups payment methods and annual totals', async () => {
   const rows = [
     { mes: '10', anio: '2026', formaPago: 'E', totalPagos: '2', ingresosBrutos: '200', iva: '0', ingresosNetos: '180' },
