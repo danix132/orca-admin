@@ -28,7 +28,8 @@ describe('ReportePagosComponent', () => {
     const blob = createObjectURL.calls.mostRecent().args[0] as Blob;
     expect(blob.type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
-    const ExcelJS = await import('exceljs');
+    const exceljsModule = await import('exceljs') as typeof import('exceljs') & { default?: typeof import('exceljs') };
+    const ExcelJS = exceljsModule.default ?? exceljsModule;
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(await blob.arrayBuffer());
     const worksheet = workbook.getWorksheet('Pagos por cliente');

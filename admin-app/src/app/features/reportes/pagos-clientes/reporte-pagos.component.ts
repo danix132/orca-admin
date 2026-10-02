@@ -61,7 +61,8 @@ export class ReportePagosComponent implements OnInit {
   }
 
   async exportar(): Promise<void> {
-    const ExcelJS = await import('exceljs');
+    const exceljsModule = await import('exceljs') as typeof import('exceljs') & { default?: typeof import('exceljs') };
+    const ExcelJS = exceljsModule.default ?? exceljsModule;
     const rows = this.data().map(r => ({
       Cliente: r.clienteNombre,
       Antena_Sectorial: r.antenaSectorial || '',
