@@ -57,6 +57,8 @@ export class ClientesComponent implements OnInit {
   readonly pageSize = 10;
   private readonly clientesAtrasoIds = signal<Set<number> | null>(null);
   readonly filtroAtrasoTitulo = signal<string | null>(null);
+  readonly filtroContrato = signal<'todos' | 'con' | 'sin'>('todos');
+  readonly filtroEstado = signal<'todos' | 'activos' | 'inactivos'>('todos');
 
   searchTerm = '';
 
@@ -156,7 +158,7 @@ export class ClientesComponent implements OnInit {
     this.clientesService.getAll().subscribe({
       next: (data) => {
         this.clientes.set(data);
-        this.filtrados.set(this.filtrarClientesAtraso(data));
+        this.aplicarFiltros();
         this.loading.set(false);
       },
     });
@@ -165,19 +167,27 @@ export class ClientesComponent implements OnInit {
   onSearch(event: Event): void {
     const term = (event.target as HTMLInputElement).value;
     this.searchTerm = term;
-    if (!term.trim()) {
-      this.filtrados.set(this.filtrarClientesAtraso(this.clientes()));
-    } else {
-      this.clientesService.search(term).subscribe(data => {
-        this.filtrados.set(this.filtrarClientesAtraso(data));
-        this.currentPage.set(1);
-      });
-    }
+    this.aplicarFiltros();
   }
 
-  private filtrarClientesAtraso(clientes: Cliente[]): Cliente[] {
+  private aplicarFiltros(): void {
+    const term = this.searchTerm.trim().toLocaleLowerCase();
     const ids = this.clientesAtrasoIds();
-    return ids ? clientes.filter(cliente => ids.has(cliente.id)) : clientes;
+    const contrato = this.filtroContrato();
+    const estado = this.filtroEstado();
+
+    this.filtrados.set(this.clientes().filter(cliente => {
+      const coincideBusqueda = !term || [cliente.nombre, cliente.apellidos, cliente.telefono, cliente.direccion]
+        .some(valor => valor?.toLocaleLowerCase().includes(term));
+      const coincideAtraso = !ids || ids.has(cliente.id);
+      const coincideContrato = contrato === 'todos'
+        || cliente.tieneContrato === (contrato === 'con');
+      const coincideEstado = estado === 'todos'
+        || cliente.activo === (estado === 'activos');
+
+      return coincideBusqueda && coincideAtraso && coincideContrato && coincideEstado;
+    }));
+    this.currentPage.set(1);
   }
 
   get paginados(): Cliente[] {

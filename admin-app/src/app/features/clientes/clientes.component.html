@@ -11,10 +11,30 @@
 
   <!-- Buscador -->
   <div class="card-container mb-3">
-    <div class="input-group search-max-w">
+    <div class="client-filters">
+      <div class="input-group search-max-w client-search">
       <span class="input-group-text"><i class="bi bi-search"></i></span>
       <input id="cliente-search" type="text" class="form-control" placeholder="Buscar cliente..."
              (input)="onSearch($event)" aria-label="Buscar cliente" />
+      </div>
+      <div class="client-filter">
+        <label for="filtro-contrato">Contrato</label>
+        <select id="filtro-contrato" class="form-select form-select-sm" [value]="filtroContrato()"
+                (change)="filtroContrato.set($any($event.target).value); aplicarFiltros()">
+          <option value="todos">Todos</option>
+          <option value="con">Con contrato</option>
+          <option value="sin">Sin contrato</option>
+        </select>
+      </div>
+      <div class="client-filter">
+        <label for="filtro-estado">Estado</label>
+        <select id="filtro-estado" class="form-select form-select-sm" [value]="filtroEstado()"
+                (change)="filtroEstado.set($any($event.target).value); aplicarFiltros()">
+          <option value="todos">Todos</option>
+          <option value="activos">Activos</option>
+          <option value="inactivos">Inactivos</option>
+        </select>
+      </div>
     </div>
   </div>
 

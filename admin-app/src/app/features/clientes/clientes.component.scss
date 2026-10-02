@@ -14,6 +14,31 @@
   margin: 0.25rem;
 }
 
+.client-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.client-search {
+  flex: 1 1 280px;
+  max-width: 360px;
+}
+
+.client-filter {
+  display: flex;
+  flex: 0 1 180px;
+  flex-direction: column;
+  gap: 4px;
+
+  label {
+    color: #475569;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+}
+
 // Responsive para móviles
 @media (max-width: 768px) {
   .page-header {
@@ -34,6 +59,11 @@
     .input-group {
       max-width: 100% !important;
     }
+  }
+
+  .client-filters > * {
+    flex: 1 1 100%;
+    max-width: 100%;
   }
 
   .table-container {
