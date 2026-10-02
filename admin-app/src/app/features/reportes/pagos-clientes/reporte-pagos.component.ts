@@ -24,7 +24,10 @@ export class ReportePagosComponent implements OnInit {
 
   readonly meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   readonly anios = Array.from({ length: 7 }, (_, i) => new Date().getFullYear() - 3 + i);
-  readonly formas = ['Efectivo','Transferencia','Depósito','Tarjeta'];
+  readonly formas = [
+    { value: 'Efectivo', label: 'Efectivo' },
+    { value: 'Tarjeta', label: 'Tarjeta de crédito o débito' },
+  ];
 
   filtro: FiltroReportePagos = { mes: '', anio: undefined, formaPago: undefined, antenaId: undefined, sectorialId: undefined };
 

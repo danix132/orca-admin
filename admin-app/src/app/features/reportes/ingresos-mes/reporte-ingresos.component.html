@@ -30,7 +30,7 @@
         <label class="form-label small">Forma de pago</label>
         <select class="form-select form-select-sm" [(ngModel)]="filtro.formaPago" aria-label="Filtro forma de pago">
           <option [ngValue]="undefined">Todas</option>
-          @for (f of formas; track f) { <option [value]="f">{{ f }}</option> }
+          @for (f of formas; track f.value) { <option [value]="f.value">{{ f.label }}</option> }
         </select>
       </div>
       <div class="col-md-auto d-flex gap-2">
