@@ -154,9 +154,9 @@
 
 <!-- Modal registro pago -->
 <app-modal [visible]="showModal()" [title]="editingId() ? 'Editar Pago' : 'Nuevo Pago'"
-           (closed)="showModal.set(false)">
-  <form [formGroup]="form" (ngSubmit)="save()">
-    <div class="row g-3">
+           [fixedLayout]="true" (closed)="showModal.set(false)">
+  <form class="d-flex flex-column flex-grow-1 overflow-hidden" [formGroup]="form" (ngSubmit)="save()">
+    <div class="row g-3 flex-grow-1 overflow-auto">
       <div class="col-md-12">
         <label class="form-label fw-semibold" for="contrato-buscar">Contrato <span class="text-danger">*</span></label>
         @if (contratoSeleccionado(); as c) {
@@ -307,7 +307,7 @@
         <textarea id="observaciones-pago" class="form-control" formControlName="observaciones" rows="2"></textarea>
       </div>
     </div>
-    <div class="d-flex gap-2 justify-content-end mt-4">
+    <div class="d-flex gap-2 justify-content-end mt-4 flex-shrink-0 bg-white">
       <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
       <button type="submit" class="btn btn-primary"
               [disabled]="form.invalid || guardandoLote() || cargandoPeriodosPendientes() || (periodosPendientes().length > 1 && periodosPendientesSeleccionados().length === 0)">
