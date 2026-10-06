@@ -40,21 +40,24 @@
       </div>
     </div>
 
-    <section class="cutoff-order" aria-labelledby="corte-orden-titulo">
-      <div class="cutoff-order-heading">
-        <div>
-          <h3 id="corte-orden-titulo">Orden de torre / sectorial</h3>
-          <p>Este orden se comparte con todos los equipos.</p>
-        </div>
-        <button class="btn btn-primary btn-sm" type="button" (click)="guardarOrden()" [disabled]="loading() || guardandoOrden() || sectorialesOrdenadas().length === 0">
-          <i class="bi bi-save me-1" aria-hidden="true"></i>{{ guardandoOrden() ? 'Guardando...' : 'Guardar orden' }}
-        </button>
-      </div>
-      @if (sectorialesOrdenadas().length === 0) {
+    <div class="cutoff-order-toolbar">
+      <button class="btn btn-outline-secondary btn-sm" type="button" (click)="abrirEditorOrden()" [disabled]="loading() || sectorialesOrdenadas().length === 0">
+        <i class="bi bi-arrow-down-up me-1" aria-hidden="true"></i>Ordenar torre / sectorial
+      </button>
+      <span class="text-muted small">{{ sectorialesOrdenadas().length }} sectoriales</span>
+      @if (mensajeOrden()) { <span class="text-success small" role="status">{{ mensajeOrden() }}</span> }
+      @if (errorOrden() && !editorOrdenAbierto()) { <span class="text-danger small" role="alert">{{ errorOrden() }}</span> }
+    </div>
+  </div>
+
+  <app-modal [visible]="editorOrdenAbierto()" title="Orden de torre / sectorial" width="700px" (closed)="cerrarEditorOrden()">
+    <div class="cutoff-order-dialog">
+      <p class="text-muted small mb-3">Este orden se comparte con todos los equipos y se aplica a la lista y al Excel.</p>
+      @if (sectorialesEnEdicion().length === 0) {
         <p class="text-muted small mb-0">No hay sectoriales para ordenar.</p>
       } @else {
         <ol class="cutoff-order-list">
-          @for (sectorial of sectorialesOrdenadas(); track sectorial.id; let index = $index) {
+          @for (sectorial of sectorialesEnEdicion(); track sectorial.id; let index = $index) {
             <li class="cutoff-order-item">
               <span class="cutoff-order-index">{{ index + 1 }}</span>
               <span class="cutoff-order-name">{{ sectorial.nombre }}</span>
@@ -62,7 +65,7 @@
                 <button class="btn btn-outline-secondary btn-sm" type="button" [disabled]="guardandoOrden() || index === 0" [attr.aria-label]="'Subir ' + sectorial.nombre" (click)="moverSectorial(sectorial.id, -1)">
                   <i class="bi bi-arrow-up" aria-hidden="true"></i>
                 </button>
-                <button class="btn btn-outline-secondary btn-sm" type="button" [disabled]="guardandoOrden() || index === sectorialesOrdenadas().length - 1" [attr.aria-label]="'Bajar ' + sectorial.nombre" (click)="moverSectorial(sectorial.id, 1)">
+                <button class="btn btn-outline-secondary btn-sm" type="button" [disabled]="guardandoOrden() || index === sectorialesEnEdicion().length - 1" [attr.aria-label]="'Bajar ' + sectorial.nombre" (click)="moverSectorial(sectorial.id, 1)">
                   <i class="bi bi-arrow-down" aria-hidden="true"></i>
                 </button>
               </div>
@@ -70,10 +73,15 @@
           }
         </ol>
       }
-      @if (mensajeOrden()) { <p class="text-success small mb-0" role="status">{{ mensajeOrden() }}</p> }
-      @if (errorOrden()) { <p class="text-danger small mb-0" role="alert">{{ errorOrden() }}</p> }
-    </section>
-  </div>
+      @if (errorOrden()) { <p class="text-danger small mb-2" role="alert">{{ errorOrden() }}</p> }
+      <div class="cutoff-order-footer">
+        <button class="btn btn-outline-secondary" type="button" (click)="cerrarEditorOrden()" [disabled]="guardandoOrden()">Cancelar</button>
+        <button class="btn btn-primary" type="button" (click)="guardarOrden()" [disabled]="guardandoOrden() || sectorialesEnEdicion().length === 0">
+          <i class="bi bi-save me-1" aria-hidden="true"></i>{{ guardandoOrden() ? 'Guardando...' : 'Guardar orden' }}
+        </button>
+      </div>
+    </div>
+  </app-modal>
 
   <div class="cutoff-summary" aria-live="polite">
     <span><strong>{{ filasFiltradas().length }}</strong> contratos con atraso</span>

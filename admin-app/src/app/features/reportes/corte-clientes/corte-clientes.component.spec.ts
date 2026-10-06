@@ -69,8 +69,23 @@ describe('CorteClientesComponent', () => {
       { contratoId: 2, clienteId: 2, clienteNombre: 'B', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 3, antenaSectorial: 'Sectorial guardada', servicio: '', mensualidad: 0, mesesAtraso: 1, adeudo: 0 },
     ]);
     component.ordenSectoriales.set([3]);
+    component.ordenSectorialesBorrador.set([3]);
 
     expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([3, 9]);
-    expect(component.sectorialesOrdenadas().map(sectorial => sectorial.id)).toEqual([3, 9]);
+    expect(component.sectorialesEnEdicion().map(sectorial => sectorial.id)).toEqual([3, 9]);
+  });
+
+  it('discards draft moves when the order editor is cancelled', () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.ordenSectoriales.set([3, 9]);
+    component.abrirEditorOrden();
+
+    component.moverSectorial(3, 1);
+    expect(component.ordenSectorialesBorrador()).toEqual([9, 3]);
+    expect(component.ordenSectoriales()).toEqual([3, 9]);
+
+    component.cerrarEditorOrden();
+    expect(component.editorOrdenAbierto()).toBeFalse();
+    expect(component.ordenSectorialesBorrador()).toEqual([3, 9]);
   });
 });
