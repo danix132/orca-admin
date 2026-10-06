@@ -13,7 +13,7 @@ describe('PagosComponent batch payments', () => {
     { mes: 'Octubre', anio: 2026 },
   ];
 
-  function createComponent(pagosService: Partial<PagosService> = {}) {
+  function createComponent(pagosService: Partial<PagosService> = {}, pendingPeriods = periods) {
     const notifications = {
       success: jasmine.createSpy('success'),
       error: jasmine.createSpy('error'),
@@ -21,7 +21,7 @@ describe('PagosComponent batch payments', () => {
     };
     return new PagosComponent(
       {
-        getPeriodosPendientes: () => of(periods),
+        getPeriodosPendientes: () => of(pendingPeriods),
         getAll: () => of([]),
         ...pagosService,
       } as unknown as PagosService,
@@ -36,10 +36,35 @@ describe('PagosComponent batch payments', () => {
     component.seleccionarContrato({ id: 12 } as Contrato);
 
     expect(component.periodosPendientesSeleccionados()).toEqual(['2026-09', '2026-10']);
-    component.cambiarSeleccionPeriodo(periods[0], { target: { checked: false } } as unknown as Event);
+    component.cambiarSeleccionPeriodo(periods[1], { target: { checked: false } } as unknown as Event);
 
-    expect(component.periodosPendientesSeleccionados()).toEqual(['2026-10']);
-    expect(component.form.getRawValue()).toEqual(jasmine.objectContaining({ mes: 'Octubre', anio: 2026 }));
+    expect(component.periodosPendientesSeleccionados()).toEqual(['2026-09']);
+    expect(component.form.getRawValue()).toEqual(jasmine.objectContaining({ mes: 'Septiembre', anio: 2026 }));
+    expect(component.form.controls.observaciones.value).toBe(
+      'Agradecemos su pago correspondiente a Septiembre 2026. Le informamos que mantiene un saldo pendiente por el mes de Octubre 2026. Para cualquier aclaración o plan de pago, favor de comunicarse con nosotros.',
+    );
+  });
+
+  it('preserves manual notes when adding the automatic overdue balance text', () => {
+    const component = createComponent();
+    component.seleccionarContrato({ id: 12 } as Contrato);
+    component.form.controls.observaciones.setValue('Recibo entregado en ventanilla.');
+    component.cambiarSeleccionPeriodo(periods[1], { target: { checked: false } } as unknown as Event);
+
+    expect(component.form.controls.observaciones.value).toContain('Agradecemos su pago correspondiente a Septiembre 2026.');
+    expect(component.form.controls.observaciones.value).toContain('Recibo entregado en ventanilla.');
+  });
+
+  it('lists multiple remaining months in the automatic overdue balance text', () => {
+    const threePeriods = [...periods, { mes: 'Noviembre', anio: 2026 }];
+    const component = createComponent({}, threePeriods);
+    component.seleccionarContrato({ id: 12 } as Contrato);
+    component.cambiarSeleccionPeriodo(threePeriods[0], { target: { checked: false } } as unknown as Event);
+    component.cambiarSeleccionPeriodo(threePeriods[2], { target: { checked: false } } as unknown as Event);
+
+    expect(component.form.controls.observaciones.value).toContain(
+      'mantiene un saldo pendiente por los meses de Septiembre 2026 y Noviembre 2026.',
+    );
   });
 
   it('registers every selected period and opens one batch ticket print', () => {

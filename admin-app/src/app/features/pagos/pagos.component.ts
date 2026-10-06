@@ -55,6 +55,7 @@ export class PagosComponent implements OnInit {
   // Hora original del pago en edición; el backend no la actualiza al editar
   private horaPagoEdicion = '00:00:00';
   private solicitudPeriodosPendientes = 0;
+  private observacionAutomatica = '';
 
   // Nombres únicos de clientes para autocompletado
   clientesNombres = computed(() => {
@@ -263,6 +264,7 @@ export class PagosComponent implements OnInit {
     this.periodosPendientesSeleccionados.set([]);
     this.cargandoPeriodosPendientes.set(false);
     this.errorPeriodosPendientes.set('');
+    this.actualizarObservacionPendiente();
   }
 
   private cargarPeriodosPendientes(contratoId: number): void {
@@ -278,6 +280,7 @@ export class PagosComponent implements OnInit {
         this.periodosPendientesSeleccionados.set(periodos.map(periodo => this.clavePeriodo(periodo)));
         if (periodos.length) this.form.patchValue({ mes: periodos[0].mes, anio: periodos[0].anio });
         this.cargandoPeriodosPendientes.set(false);
+        this.actualizarObservacionPendiente();
       },
       error: () => {
         if (solicitud !== this.solicitudPeriodosPendientes) return;
@@ -298,9 +301,37 @@ export class PagosComponent implements OnInit {
     else seleccionados.delete(key);
     this.periodosPendientesSeleccionados.set([...seleccionados]);
     if (seleccionados.size === 1) {
-      const periodoRestante = this.periodosPendientes().find(item => this.clavePeriodo(item) === [...seleccionados][0]);
+      const periodoRestante = this.periodosPendientes().find(item => this.clavePeriodo(item) === seleccionados.values().next().value);
       if (periodoRestante) this.form.patchValue({ mes: periodoRestante.mes, anio: periodoRestante.anio });
     }
+    this.actualizarObservacionPendiente();
+  }
+
+  private actualizarObservacionPendiente(): void {
+    const control = this.form.controls.observaciones;
+    const actual = control.value.trim();
+    const notaManual = this.observacionAutomatica && actual.startsWith(this.observacionAutomatica)
+      ? actual.slice(this.observacionAutomatica.length).trim()
+      : actual;
+    const periodos = this.periodosPendientes();
+    const seleccionados = this.periodosPendientesSeleccionados();
+    let mensaje = '';
+
+    if (periodos.length > 1 && seleccionados.length === 1) {
+      const periodoPagado = periodos.find(item => this.clavePeriodo(item) === seleccionados[0]);
+      const periodosPendientes = periodos.filter(item => !seleccionados.includes(this.clavePeriodo(item)));
+      if (periodoPagado && periodosPendientes.length) {
+        const nombrePeriodo = (item: PeriodoPago) => `${item.mes} ${item.anio}`;
+        const mesesPendientes = periodosPendientes.map(nombrePeriodo);
+        const saldoPendiente = mesesPendientes.length === 1
+          ? `el mes de ${mesesPendientes[0]}`
+          : `los meses de ${mesesPendientes.slice(0, -1).join(', ')} y ${mesesPendientes.at(-1)}`;
+        mensaje = `Agradecemos su pago correspondiente a ${nombrePeriodo(periodoPagado)}. Le informamos que mantiene un saldo pendiente por ${saldoPendiente}. Para cualquier aclaración o plan de pago, favor de comunicarse con nosotros.`;
+      }
+    }
+
+    this.observacionAutomatica = mensaje;
+    control.setValue([mensaje, notaManual].filter(Boolean).join('\n\n'), { emitEvent: false });
   }
 
   tieneHora(p: Pago): boolean {
