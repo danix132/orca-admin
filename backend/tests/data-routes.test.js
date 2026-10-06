@@ -236,7 +236,7 @@ test('cutoff report returns active overdue contracts with customer and debt deta
 
   assert.equal(res.statusCode, 200);
   assert.match(querySql, /cc\.status = 1 AND cc\.active = 'A' AND c\.status = 1/);
-  assert.match(querySql, /WHERE overdue_contracts\.mesesAtraso > 0/);
+  assert.match(querySql, /WHERE overdue_contracts\.mesesAtraso >= 2/);
   assert.match(querySql, /overdue_contracts\.mesesAtraso \* overdue_contracts\.mensualidad/);
   assert.match(querySql, /COALESCE\(c\.house_reference, ''\) AS referencia/);
   assert.match(querySql, /AS primerMesPendiente/);

@@ -356,7 +356,7 @@ router.get('/reportes/corte-clientes', async (req, res) => {
          ) latest ON latest.contract_id = cc.id
          WHERE cc.status = 1 AND cc.active = 'A' AND c.status = 1
        ) overdue_contracts
-       WHERE overdue_contracts.mesesAtraso > 0
+      WHERE overdue_contracts.mesesAtraso >= 2
        ORDER BY overdue_contracts.comunidad, overdue_contracts.clienteNombre, overdue_contracts.contratoId`
     );
     res.json({
