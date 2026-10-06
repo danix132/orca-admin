@@ -12,6 +12,11 @@ const putHandlers = new Map(
     .filter((layer) => layer.route?.methods.put)
     .map((layer) => [layer.route.path, layer.route.stack[0].handle])
 );
+const postHandlers = new Map(
+  router.stack
+    .filter((layer) => layer.route?.methods.post)
+    .map((layer) => [layer.route.path, layer.route.stack[0].handle])
+);
 
 function response() {
   return {
@@ -288,6 +293,109 @@ test('cutoff order rejects invalid or duplicate sectorial identifiers', async ()
 
   assert.equal(res.statusCode, 400);
   assert.equal(queryCount, 0);
+});
+
+test('pending payment periods include each unpaid month through the current month', async () => {
+  let queryParams;
+  const db = {
+    async query(_sql, params) {
+      queryParams = params;
+      return [[{ primerMesPendiente: '2026-09-01', mesActual: '2026-10-01' }], []];
+    },
+  };
+  const res = response();
+
+  await handlers.get('/pagos/contratos/:id/periodos-pendientes')(request({}, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(queryParams, ['12']);
+  assert.deepEqual(res.body.periodosPendientes, [
+    { mes: 'Septiembre', anio: 2026 },
+    { mes: 'Octubre', anio: 2026 },
+  ]);
+});
+
+test('batch payments commit one row per selected month in a single transaction', async () => {
+  const calls = [];
+  let nextId = 40;
+  const connection = {
+    async beginTransaction() { calls.push({ type: 'begin' }); },
+    async query(sql, params) {
+      calls.push({ type: 'query', sql, params });
+      if (/SELECT id FROM customers_contracts/.test(sql)) return [[{ id: 12 }], []];
+      if (/SELECT id FROM contracts_payments/.test(sql)) return [[], []];
+      return [{ insertId: nextId++ }, []];
+    },
+    async commit() { calls.push({ type: 'commit' }); },
+    async rollback() { calls.push({ type: 'rollback' }); },
+    release() { calls.push({ type: 'release' }); },
+  };
+  const db = { async getConnection() { return connection; } };
+  const pagoBase = {
+    contratoId: 12,
+    fechaPago: '2026-10-06T12:30:00',
+    formaPago: 'Efectivo',
+    incluirIva: false,
+    monto: 300,
+    descuento: 0,
+    observaciones: '',
+  };
+  const res = response();
+
+  await postHandlers.get('/pagos/lote')(request({}, db, {
+    pagos: [
+      { ...pagoBase, mes: 'Septiembre', anio: 2026 },
+      { ...pagoBase, mes: 'Octubre', anio: 2026 },
+    ],
+  }), res);
+
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(res.body.ids, [40, 41]);
+  assert.equal(calls[0].type, 'begin');
+  assert.equal(calls.filter(call => call.type === 'query').length, 5);
+  assert.match(calls[1].sql, /FOR UPDATE/);
+  assert.deepEqual(calls[3].params.slice(6, 7), ['09']);
+  assert.deepEqual(calls[5].params.slice(6, 7), ['10']);
+  assert.equal(calls[6].type, 'commit');
+  assert.equal(calls[7].type, 'release');
+});
+
+test('batch payments reject repeated periods before opening a transaction', async () => {
+  let connectionRequested = false;
+  const db = { async getConnection() { connectionRequested = true; throw new Error('unexpected'); } };
+  const pago = { contratoId: 12, fechaPago: '2026-10-06', formaPago: 'Efectivo', monto: 300, mes: 'Octubre', anio: 2026 };
+  const res = response();
+
+  await postHandlers.get('/pagos/lote')(request({}, db, { pagos: [pago, pago] }), res);
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(connectionRequested, false);
+});
+
+test('batch payments roll back the whole selection when a period is already registered', async () => {
+  const calls = [];
+  const connection = {
+    async beginTransaction() { calls.push('begin'); },
+    async query(sql) {
+      calls.push(sql);
+      if (/SELECT id FROM customers_contracts/.test(sql)) return [[{ id: 12 }], []];
+      if (/SELECT id FROM contracts_payments/.test(sql)) return [[{ id: 91 }], []];
+      return [{ insertId: 40 }, []];
+    },
+    async commit() { calls.push('commit'); },
+    async rollback() { calls.push('rollback'); },
+    release() { calls.push('release'); },
+  };
+  const db = { async getConnection() { return connection; } };
+  const pago = { contratoId: 12, fechaPago: '2026-10-06', formaPago: 'Efectivo', monto: 300, mes: 'Octubre', anio: 2026 };
+  const res = response();
+
+  await postHandlers.get('/pagos/lote')(request({}, db, { pagos: [pago, { ...pago, mes: 'Noviembre' }] }), res);
+
+  assert.equal(res.statusCode, 409);
+  assert.equal(calls.filter(call => typeof call === 'string' && call.startsWith('INSERT INTO')).length, 0);
+  assert.ok(calls.includes('rollback'));
+  assert.equal(calls.at(-1), 'release');
 });
 
 test('network assignment updates only an active contract with a matching sectorial', async () => {

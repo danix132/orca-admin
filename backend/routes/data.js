@@ -225,6 +225,54 @@ router.get('/reportes/pagos-clientes', async (req, res) => {
 });
 
 const MESES_ABREVIADOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_PAGO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+function generarPeriodosPagoPendientes(primerMesPendiente, mesActual) {
+  const inicio = String(primerMesPendiente || '').match(/^(\d{4})-(\d{2})/);
+  const actual = String(mesActual || '').match(/^(\d{4})-(\d{2})/);
+  if (!inicio || !actual) return [];
+
+  const primerMes = Number(inicio[1]) * 12 + Number(inicio[2]) - 1;
+  const ultimoMes = Number(actual[1]) * 12 + Number(actual[2]) - 1;
+  if (Number(inicio[2]) < 1 || Number(inicio[2]) > 12 || Number(actual[2]) < 1 || Number(actual[2]) > 12 || primerMes > ultimoMes) return [];
+
+  return Array.from({ length: ultimoMes - primerMes + 1 }, (_, index) => {
+    const mesAbsoluto = primerMes + index;
+    return { mes: MESES_PAGO[mesAbsoluto % 12], anio: Math.floor(mesAbsoluto / 12) };
+  });
+}
+
+router.get('/pagos/contratos/:id/periodos-pendientes', async (req, res) => {
+  try {
+    const [rows] = await req.app.locals.db.query(
+      `SELECT DATE_FORMAT(
+                COALESCE(
+                  DATE_ADD(latest.ultimo_mes_pagado, INTERVAL 1 MONTH),
+                  DATE_FORMAT(cc.date_initial, '%Y-%m-01'),
+                  CURDATE()
+                ),
+                '%Y-%m-01'
+              ) AS primerMesPendiente,
+              DATE_FORMAT(CURDATE(), '%Y-%m-01') AS mesActual
+       FROM customers_contracts cc
+       LEFT JOIN (
+         SELECT contract_id,
+                MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
+         FROM contracts_payments
+         WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
+         GROUP BY contract_id
+       ) latest ON latest.contract_id = cc.id
+       WHERE cc.id = ? AND cc.status = 1 AND cc.active = 'A'
+       GROUP BY cc.id, cc.date_initial, latest.ultimo_mes_pagado`,
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'No se encontró un contrato activo.' });
+    res.json({ periodosPendientes: generarPeriodosPagoPendientes(rows[0].primerMesPendiente, rows[0].mesActual) });
+  } catch (err) {
+    console.error('Error reading pending contract payment periods:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 function generarMesesPendientes(primerMesPendiente, cantidad) {
   const coincidencia = String(primerMesPendiente || '').match(/^(\d{4})-(\d{2})/);
@@ -670,6 +718,76 @@ router.post('/pagos', async (req, res) => {
     res.status(201).json({ success: true, id: result.insertId });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/pagos/lote', async (req, res) => {
+  const requestedPayments = req.body?.pagos;
+  if (!Array.isArray(requestedPayments) || requestedPayments.length < 2 || requestedPayments.length > 240) {
+    return res.status(400).json({ error: 'Selecciona al menos dos periodos y no más de 240.' });
+  }
+
+  const payments = requestedPayments.map(paymentFields);
+  const contractIds = new Set(payments.map(payment => payment.contract_id));
+  const periods = payments.map(payment => `${payment.year_payment}-${payment.month_payment}`);
+  if (contractIds.size !== 1 || payments.some(payment =>
+    !Number.isInteger(payment.contract_id) || payment.contract_id <= 0
+    || !/^\d{4}-\d{2}-\d{2}$/.test(payment.date_payment)
+    || !Number.isFinite(payment.amount) || payment.amount <= 0
+    || !Number.isInteger(Number(payment.year_payment))
+    || Number(payment.year_payment) < 2000
+    || Number(payment.month_payment) < 1 || Number(payment.month_payment) > 12
+  ) || new Set(periods).size !== periods.length) {
+    return res.status(400).json({ error: 'Los periodos o datos de los pagos no son válidos.' });
+  }
+
+  let connection;
+  let transactionStarted = false;
+  try {
+    connection = await req.app.locals.db.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [contracts] = await connection.query(
+      "SELECT id FROM customers_contracts WHERE id = ? AND status = 1 AND active = 'A' FOR UPDATE",
+      [payments[0].contract_id]
+    );
+    if (!contracts.length) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(404).json({ error: 'El contrato ya no está activo.' });
+    }
+
+    const ids = [];
+
+    for (const [index, payment] of payments.entries()) {
+      const [existing] = await connection.query(
+        'SELECT id FROM contracts_payments WHERE contract_id = ? AND month_payment = ? AND year_payment = ? LIMIT 1',
+        [payment.contract_id, payment.month_payment, payment.year_payment]
+      );
+      if (existing.length) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(409).json({ error: `Ya existe un pago para ${payment.month_payment}/${payment.year_payment}.` });
+      }
+
+      const folio = `S${Date.now()}-${index + 1}`;
+      const [result] = await connection.query(
+        `INSERT INTO contracts_payments (folio, amount, discount, require_tax, date_payment, time_payment, month_payment, pay_way, observation, status, contract_id, year_payment)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [folio, payment.amount, payment.discount, payment.require_tax, payment.date_payment, payment.time_payment, payment.month_payment, payment.pay_way, payment.observation, payment.contract_id, payment.year_payment]
+      );
+      ids.push(Number(result.insertId));
+    }
+
+    await connection.commit();
+    transactionStarted = false;
+    res.status(201).json({ success: true, ids });
+  } catch (err) {
+    if (transactionStarted) await connection.rollback().catch(() => {});
+    console.error('Error creating batch payments:', err);
+    res.status(500).json({ error: err.message });
+  } finally {
+    connection?.release();
   }
 });
 

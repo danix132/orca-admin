@@ -1,7 +1,7 @@
 import { Component, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Pago, FormaPago } from '../../core/models/pago.model';
+import { Pago, FormaPago, CrearPagoRequest, PeriodoPago } from '../../core/models/pago.model';
 import { Contrato } from '../../core/models/contrato.model';
 import { PagosService } from '../../core/services/pagos.service';
 import { ContratosService } from '../../core/services/contratos.service';
@@ -38,6 +38,11 @@ export class PagosComponent implements OnInit {
 
   readonly contratoBusqueda = signal('');
   readonly contratoSeleccionado = signal<Contrato | null>(null);
+  readonly periodosPendientes = signal<PeriodoPago[]>([]);
+  readonly periodosPendientesSeleccionados = signal<string[]>([]);
+  readonly cargandoPeriodosPendientes = signal(false);
+  readonly errorPeriodosPendientes = signal('');
+  readonly pagoMultipleSeleccionado = computed(() => !this.editingId() && this.periodosPendientesSeleccionados().length > 1);
   readonly contratosFiltrados = computed(() => {
     const term = this.contratoBusqueda().trim().toLocaleLowerCase();
     return this.contratos()
@@ -49,6 +54,7 @@ export class PagosComponent implements OnInit {
 
   // Hora original del pago en edición; el backend no la actualiza al editar
   private horaPagoEdicion = '00:00:00';
+  private solicitudPeriodosPendientes = 0;
 
   // Nombres únicos de clientes para autocompletado
   clientesNombres = computed(() => {
@@ -76,6 +82,7 @@ export class PagosComponent implements OnInit {
   }
 
   showModal = signal(false);
+  guardandoLote = signal(false);
   showConfirm = signal(false);
   editingId = signal<number | null>(null);
   deletingId = signal<number | null>(null);
@@ -208,6 +215,8 @@ export class PagosComponent implements OnInit {
 
   openNew(): void {
     this.editingId.set(null);
+    this.guardandoLote.set(false);
+    this.limpiarPeriodosPendientes();
     const anioActual = new Date().getFullYear();
     this.form.reset({ 
       anio: anioActual, 
@@ -226,6 +235,7 @@ export class PagosComponent implements OnInit {
 
   openEdit(p: Pago): void {
     this.editingId.set(p.id);
+    this.limpiarPeriodosPendientes();
     this.horaPagoEdicion = p.fechaPago.slice(11, 19) || '00:00:00';
     this.form.patchValue({ ...p, fechaPago: p.fechaPago.slice(0, 10), incluirIva: p.iva > 0 });
     this.contratoBusqueda.set('');
@@ -236,6 +246,7 @@ export class PagosComponent implements OnInit {
   seleccionarContrato(contrato: Contrato): void {
     this.contratoSeleccionado.set(contrato);
     this.form.controls.contratoId.setValue(contrato.id);
+    this.cargarPeriodosPendientes(contrato.id);
   }
 
   cambiarContrato(): void {
@@ -243,6 +254,53 @@ export class PagosComponent implements OnInit {
     this.contratoBusqueda.set('');
     this.ultimoPagoInfo.set('');
     this.form.controls.contratoId.setValue(0);
+    this.limpiarPeriodosPendientes();
+  }
+
+  private limpiarPeriodosPendientes(): void {
+    this.solicitudPeriodosPendientes++;
+    this.periodosPendientes.set([]);
+    this.periodosPendientesSeleccionados.set([]);
+    this.cargandoPeriodosPendientes.set(false);
+    this.errorPeriodosPendientes.set('');
+  }
+
+  private cargarPeriodosPendientes(contratoId: number): void {
+    const solicitud = ++this.solicitudPeriodosPendientes;
+    this.periodosPendientes.set([]);
+    this.periodosPendientesSeleccionados.set([]);
+    this.cargandoPeriodosPendientes.set(true);
+    this.errorPeriodosPendientes.set('');
+    this.pagosService.getPeriodosPendientes(contratoId).subscribe({
+      next: periodos => {
+        if (solicitud !== this.solicitudPeriodosPendientes) return;
+        this.periodosPendientes.set(periodos);
+        this.periodosPendientesSeleccionados.set(periodos.map(periodo => this.clavePeriodo(periodo)));
+        if (periodos.length) this.form.patchValue({ mes: periodos[0].mes, anio: periodos[0].anio });
+        this.cargandoPeriodosPendientes.set(false);
+      },
+      error: () => {
+        if (solicitud !== this.solicitudPeriodosPendientes) return;
+        this.errorPeriodosPendientes.set('No se pudieron cargar los meses pendientes. Puedes registrar un solo mes.');
+        this.cargandoPeriodosPendientes.set(false);
+      },
+    });
+  }
+
+  clavePeriodo(periodo: PeriodoPago): string {
+    return `${periodo.anio}-${String(this.meses.indexOf(periodo.mes) + 1).padStart(2, '0')}`;
+  }
+
+  cambiarSeleccionPeriodo(periodo: PeriodoPago, event: Event): void {
+    const key = this.clavePeriodo(periodo);
+    const seleccionados = new Set(this.periodosPendientesSeleccionados());
+    if ((event.target as HTMLInputElement).checked) seleccionados.add(key);
+    else seleccionados.delete(key);
+    this.periodosPendientesSeleccionados.set([...seleccionados]);
+    if (seleccionados.size === 1) {
+      const periodoRestante = this.periodosPendientes().find(item => this.clavePeriodo(item) === [...seleccionados][0]);
+      if (periodoRestante) this.form.patchValue({ mes: periodoRestante.mes, anio: periodoRestante.anio });
+    }
   }
 
   tieneHora(p: Pago): boolean {
@@ -311,6 +369,11 @@ export class PagosComponent implements OnInit {
   printTicket(pago: Pago): void {
     const printWindow = window.open('', '_blank', 'width=850,height=1100');
     if (!printWindow) return;
+    this.escribirTickets(printWindow, [pago]);
+  }
+
+  private escribirTickets(printWindow: Window, pagos: Pago[]): void {
+    if (!pagos.length) return;
 
     const fecha = new Date();
     const fechaStr = fecha.toLocaleString('es-MX', { 
@@ -321,7 +384,7 @@ export class PagosComponent implements OnInit {
       minute: '2-digit' 
     });
 
-    const folio = `S${fecha.getFullYear()}${String(fecha.getMonth() + 1).padStart(2, '0')}${String(fecha.getDate()).padStart(2, '0')}-${pago.id}`;
+    const folio = this.formatearFolio(pagos[0].id, fecha);
 
     const ticketHTML = `
 <!DOCTYPE html>
@@ -335,6 +398,7 @@ export class PagosComponent implements OnInit {
     body { font-family: Arial, sans-serif; background: white; color: black; }
     
     .page { width: 216mm; height: 279.4mm; background: white; }
+    .page + .page { page-break-before: always; break-before: page; }
     .top-half { width: 100%; height: 139.7mm; padding: 8mm; display: flex; gap: 4mm; }
     
     /* Ticket sin borde exterior */
@@ -497,11 +561,11 @@ export class PagosComponent implements OnInit {
         <div class="info">
           <div class="info-row">
             <span class="label">No. de folio:</span>
-            <span class="value">${folio}</span>
+            <span class="value" data-ticket-field="folio">${folio}</span>
           </div>
           <div class="info-row">
             <span class="label">Cliente:</span>
-            <span class="value">${pago.clienteNombre}</span>
+            <span class="value" data-ticket-field="cliente">${pagos[0].clienteNombre}</span>
           </div>
           <div class="info-row">
             <span class="label">Domicilio:</span>
@@ -509,15 +573,15 @@ export class PagosComponent implements OnInit {
           </div>
           <div class="info-row">
             <span class="label">No. de antena:</span>
-            <span class="value">${pago.numeroAntena}</span>
+            <span class="value" data-ticket-field="antena">${pagos[0].numeroAntena}</span>
           </div>
           <div class="info-row">
             <span class="label">Mes de pago:</span>
-            <span class="value">${pago.mes}</span>
+            <span class="value" data-ticket-field="periodo">${pagos[0].mes} ${pagos[0].anio}</span>
           </div>
           <div class="info-row">
             <span class="label">Observaciones:</span>
-            <span class="value">${pago.observaciones || ''}</span>
+            <span class="value" data-ticket-field="observaciones">${pagos[0].observaciones || ''}</span>
           </div>
         </div>
         
@@ -533,7 +597,7 @@ export class PagosComponent implements OnInit {
           <tbody>
             <tr>
               <td>Servicio 300</td>
-              <td>$ ${pago.monto.toFixed(2)}</td>
+              <td data-ticket-field="monto">$ ${pagos[0].monto.toFixed(2)}</td>
             </tr>
           </tbody>
         </table>
@@ -544,17 +608,17 @@ export class PagosComponent implements OnInit {
           <div class="totals">
             <div class="totals-row">
               <span>Descuento</span>
-              <span>$ ${pago.descuento.toFixed(2)}</span>
+              <span data-ticket-field="descuento">$ ${pagos[0].descuento.toFixed(2)}</span>
             </div>
             <div class="totals-row">
               <span>Total</span>
-              <span>$ ${pago.total.toFixed(2)}</span>
+              <span data-ticket-field="total">$ ${pagos[0].total.toFixed(2)}</span>
             </div>
           </div>
         </div>
         
         <div class="footer-bar">
-          Fecha: ${fechaStr} | IVA Incluido
+          <span data-ticket-field="fecha">Fecha: ${fechaStr} | IVA Incluido</span>
         </div>
         
         <div class="copy-text">Copia Cliente</div>
@@ -574,11 +638,11 @@ export class PagosComponent implements OnInit {
         <div class="info">
           <div class="info-row">
             <span class="label">No. de folio:</span>
-            <span class="value">${folio}</span>
+            <span class="value" data-ticket-field="folio">${folio}</span>
           </div>
           <div class="info-row">
             <span class="label">Cliente:</span>
-            <span class="value">${pago.clienteNombre}</span>
+            <span class="value" data-ticket-field="cliente">${pagos[0].clienteNombre}</span>
           </div>
           <div class="info-row">
             <span class="label">Domicilio:</span>
@@ -586,15 +650,15 @@ export class PagosComponent implements OnInit {
           </div>
           <div class="info-row">
             <span class="label">No. de antena:</span>
-            <span class="value">${pago.numeroAntena}</span>
+            <span class="value" data-ticket-field="antena">${pagos[0].numeroAntena}</span>
           </div>
           <div class="info-row">
             <span class="label">Mes de pago:</span>
-            <span class="value">${pago.mes}</span>
+            <span class="value" data-ticket-field="periodo">${pagos[0].mes} ${pagos[0].anio}</span>
           </div>
           <div class="info-row">
             <span class="label">Observaciones:</span>
-            <span class="value">${pago.observaciones || ''}</span>
+            <span class="value" data-ticket-field="observaciones">${pagos[0].observaciones || ''}</span>
           </div>
         </div>
         
@@ -610,7 +674,7 @@ export class PagosComponent implements OnInit {
           <tbody>
             <tr>
               <td>Servicio 300</td>
-              <td>$ ${pago.monto.toFixed(2)}</td>
+              <td data-ticket-field="monto">$ ${pagos[0].monto.toFixed(2)}</td>
             </tr>
           </tbody>
         </table>
@@ -621,17 +685,17 @@ export class PagosComponent implements OnInit {
           <div class="totals">
             <div class="totals-row">
               <span>Descuento</span>
-              <span>$ ${pago.descuento.toFixed(2)}</span>
+              <span data-ticket-field="descuento">$ ${pagos[0].descuento.toFixed(2)}</span>
             </div>
             <div class="totals-row">
               <span>Total</span>
-              <span>$ ${pago.total.toFixed(2)}</span>
+              <span data-ticket-field="total">$ ${pagos[0].total.toFixed(2)}</span>
             </div>
           </div>
         </div>
         
         <div class="footer-bar">
-          Fecha: ${fechaStr} | IVA Incluido
+          <span data-ticket-field="fecha">Fecha: ${fechaStr} | IVA Incluido</span>
         </div>
         
         <div class="copy-text">Copia Orca</div>
@@ -650,9 +714,36 @@ export class PagosComponent implements OnInit {
 </html>
     `;
 
+    const printDocument = new DOMParser().parseFromString(ticketHTML, 'text/html');
+    const pageTemplate = printDocument.querySelector<HTMLElement>('.page');
+    const printScript = printDocument.body.querySelector('script');
+    if (!pageTemplate) return;
+    const pages = pagos.map(pago => {
+      const page = pageTemplate.cloneNode(true) as HTMLElement;
+      const values: Record<string, string> = {
+        folio: this.formatearFolio(pago.id, fecha),
+        cliente: pago.clienteNombre,
+        antena: pago.numeroAntena,
+        periodo: `${pago.mes} ${pago.anio}`,
+        observaciones: pago.observaciones || '',
+        monto: `$ ${pago.monto.toFixed(2)}`,
+        descuento: `$ ${pago.descuento.toFixed(2)}`,
+        total: `$ ${pago.total.toFixed(2)}`,
+        fecha: `Fecha: ${fechaStr} | IVA Incluido`,
+      };
+      page.querySelectorAll<HTMLElement>('[data-ticket-field]').forEach(element => {
+        element.textContent = values[element.dataset['ticketField'] ?? ''] ?? '';
+      });
+      return page;
+    });
+    printDocument.body.replaceChildren(...pages, ...(printScript ? [printScript] : []));
     printWindow.document.open();
-    printWindow.document.write(ticketHTML);
+    printWindow.document.write(`<!DOCTYPE html>${printDocument.documentElement.outerHTML}`);
     printWindow.document.close();
+  }
+
+  private formatearFolio(pagoId: number, fecha: Date): string {
+    return `S${fecha.getFullYear()}${String(fecha.getMonth() + 1).padStart(2, '0')}${String(fecha.getDate()).padStart(2, '0')}-${pagoId}`;
   }
 
   save(): void {
@@ -671,6 +762,39 @@ export class PagosComponent implements OnInit {
     } else {
       const ahora = new Date();
       const hora = [ahora.getHours(), ahora.getMinutes(), ahora.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      const periodos = this.periodosPendientes().filter(periodo => this.periodosPendientesSeleccionados().includes(this.clavePeriodo(periodo)));
+      if (periodos.length > 1) {
+        const printWindow = window.open('', '_blank', 'width=850,height=1100');
+        if (!printWindow) {
+          this.notifications.warning('Permite ventanas emergentes para registrar e imprimir los recibos del lote.');
+          return;
+        }
+        printWindow.document.write('<!DOCTYPE html><html lang="es"><body>Preparando recibos...</body></html>');
+        const requests: CrearPagoRequest[] = periodos.map(periodo => ({
+          ...v,
+          mes: periodo.mes,
+          anio: periodo.anio,
+          fechaPago: `${v.fechaPago}T${hora}`,
+          formaPago: v.formaPago as FormaPago,
+        }));
+        this.guardandoLote.set(true);
+        this.pagosService.createMany(requests).subscribe({
+          next: pagos => {
+            this.guardandoLote.set(false);
+            this.notifications.success(`${pagos.length} pagos registrados, uno por cada mes.`);
+            this.showModal.set(false);
+            this.limpiarPeriodosPendientes();
+            this.load();
+            this.escribirTickets(printWindow, pagos);
+          },
+          error: () => {
+            this.guardandoLote.set(false);
+            printWindow.close();
+            this.notifications.error('No se registró el lote de pagos. Inténtalo de nuevo.');
+          },
+        });
+        return;
+      }
       this.pagosService.create({ ...v, fechaPago: `${v.fechaPago}T${hora}` }).subscribe(() => {
         this.notifications.success('Pago registrado correctamente.');
         this.showModal.set(false);

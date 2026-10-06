@@ -205,6 +205,28 @@
             <span>{{ ultimoPagoInfo() }}</span>
           </div>
         }
+        @if (cargandoPeriodosPendientes()) {
+          <div class="small text-muted mt-2" role="status">Consultando meses pendientes...</div>
+        } @else if (errorPeriodosPendientes()) {
+          <div class="alert alert-warning mt-2 mb-0 py-2 px-3 small" role="alert">{{ errorPeriodosPendientes() }}</div>
+        } @else if (contratoSeleccionado() && periodosPendientes().length === 0) {
+          <div class="alert alert-success mt-2 mb-0 py-2 px-3 small">No hay meses vencidos; puedes registrar un adelanto en el periodo seleccionado.</div>
+        } @else if (periodosPendientes().length > 1) {
+          <fieldset class="mt-3">
+            <legend class="form-label fw-semibold mb-1">Meses pendientes</legend>
+            <p class="small text-muted mb-2">Se registrará un pago separado por cada mes seleccionado.</p>
+            <div class="border rounded p-2 overflow-auto" style="max-height: 144px">
+              @for (periodo of periodosPendientes(); track clavePeriodo(periodo)) {
+                <label class="form-check form-check-inline m-1">
+                  <input class="form-check-input" type="checkbox"
+                         [checked]="periodosPendientesSeleccionados().includes(clavePeriodo(periodo))"
+                         (change)="cambiarSeleccionPeriodo(periodo, $event)" />
+                  <span class="form-check-label">{{ periodo.mes }} {{ periodo.anio }}</span>
+                </label>
+              }
+            </div>
+          </fieldset>
+        }
       </div>
       <div class="col-md-6">
         <label class="form-label fw-semibold" for="mes-pago-select">Mes de pago <span class="text-danger">*</span></label>
@@ -270,6 +292,12 @@
           <div class="d-flex justify-content-between fw-bold total-panel__total">
             <span>TOTAL:</span><span>${{ calculado.total | number:'1.2-2' }}</span>
           </div>
+          @if (pagoMultipleSeleccionado()) {
+            <div class="d-flex justify-content-between fw-bold text-primary mt-2 pt-2 border-top">
+              <span>Total de {{ periodosPendientesSeleccionados().length }} pagos:</span>
+              <span>${{ calculado.total * periodosPendientesSeleccionados().length | number:'1.2-2' }}</span>
+            </div>
+          }
         </div>
       </div>
       <div class="col-md-12">
@@ -279,7 +307,10 @@
     </div>
     <div class="d-flex gap-2 justify-content-end mt-4">
       <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
-      <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Guardar</button>
+      <button type="submit" class="btn btn-primary"
+              [disabled]="form.invalid || guardandoLote() || cargandoPeriodosPendientes() || (periodosPendientes().length > 1 && periodosPendientesSeleccionados().length === 0)">
+        {{ guardandoLote() ? 'Registrando...' : pagoMultipleSeleccionado() ? 'Registrar e imprimir' : 'Guardar' }}
+      </button>
     </div>
   </form>
 </app-modal>

@@ -29,6 +29,11 @@ export interface CrearPagoRequest {
   observaciones?: string;
 }
 
+export interface PeriodoPago {
+  mes: string;
+  anio: number;
+}
+
 export interface FiltroPago {
   fechaInicio?: string;
   fechaFin?: string;

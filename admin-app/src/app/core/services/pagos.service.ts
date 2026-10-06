@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, BehaviorSubject, ReplaySubject } from 'rxjs';
 import { delay, map, switchMap, catchError, tap } from 'rxjs/operators';
-import { Pago, CrearPagoRequest, FiltroPago } from '../models/pago.model';
+import { Pago, CrearPagoRequest, FiltroPago, PeriodoPago } from '../models/pago.model';
 import { nextNumericId, readStoredJson, writeStoredJson } from './storage.util';
 
 const STORAGE_KEY = 'payments';
@@ -120,6 +120,23 @@ export class PagosService {
         map(payments => payments.find(payment => payment.id === id)!)
       ))
     );
+  }
+
+  createMany(requests: CrearPagoRequest[]): Observable<Pago[]> {
+    return this.http.post<{ ids: number[] }>(`${API_URL}/lote`, { pagos: requests }).pipe(
+      switchMap(({ ids }) => this.refreshFromBackend().pipe(
+        map(payments => ids.map(id => {
+          const payment = payments.find(item => item.id === id);
+          if (!payment) throw new Error(`No se encontró el pago registrado ${id}.`);
+          return payment;
+        }))
+      ))
+    );
+  }
+
+  getPeriodosPendientes(contratoId: number): Observable<PeriodoPago[]> {
+    return this.http.get<{ periodosPendientes: PeriodoPago[] }>(`${API_URL}/contratos/${contratoId}/periodos-pendientes`)
+      .pipe(map(response => response.periodosPendientes));
   }
 
   update(id: number, req: Partial<Pago>): Observable<Pago> {
