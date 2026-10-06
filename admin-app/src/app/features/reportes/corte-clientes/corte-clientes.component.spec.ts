@@ -88,4 +88,32 @@ describe('CorteClientesComponent', () => {
     expect(component.editorOrdenAbierto()).toBeFalse();
     expect(component.ordenSectorialesBorrador()).toEqual([3, 9]);
   });
+
+  it('shows ten rows per page and resets pagination when filters change', () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.data.set(Array.from({ length: 12 }, (_, index) => ({
+      contratoId: index + 1,
+      clienteId: index + 1,
+      clienteNombre: `Cliente ${String(index + 1).padStart(2, '0')}`,
+      comunidad: 'Comunidad',
+      direccion: '',
+      telefono: '',
+      numeroContrato: `C-${index + 1}`,
+      numeroAntena: '',
+      sectorialId: 1,
+      antenaSectorial: 'Torre - Sectorial',
+      servicio: '',
+      mensualidad: 0,
+      mesesAtraso: 1,
+      adeudo: 0,
+    })));
+
+    expect(component.filasPagina().length).toBe(10);
+    component.currentPage.set(2);
+    expect(component.filasPagina().map(row => row.contratoId)).toEqual([11, 12]);
+
+    component.actualizarBusqueda('Cliente 12');
+    expect(component.currentPage()).toBe(1);
+    expect(component.filasPagina().map(row => row.contratoId)).toEqual([12]);
+  });
 });

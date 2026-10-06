@@ -4,9 +4,18 @@
       <h2 class="page-title">Lista de corte de clientes</h2>
       <span class="text-muted small">Contratos activos con periodos de pago vencidos</span>
     </div>
-    <button class="btn btn-success" type="button" (click)="exportar()" [disabled]="loading()">
-      <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar a Excel
-    </button>
+    <div class="d-flex flex-column align-items-end gap-1">
+      <div class="d-flex flex-wrap justify-content-end gap-2">
+        <button class="btn btn-outline-secondary" type="button" (click)="abrirEditorOrden()" [disabled]="loading() || sectorialesOrdenadas().length === 0">
+          <i class="bi bi-arrow-down-up me-1" aria-hidden="true"></i>Ordenar torre / sectorial
+        </button>
+        <button class="btn btn-success" type="button" (click)="exportar()" [disabled]="loading()">
+          <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar a Excel
+        </button>
+      </div>
+      @if (mensajeOrden()) { <span class="text-success small" role="status">{{ mensajeOrden() }}</span> }
+      @if (errorOrden() && !editorOrdenAbierto()) { <span class="text-danger small" role="alert">{{ errorOrden() }}</span> }
+    </div>
   </div>
 
   <div class="cutoff-print-date">
@@ -17,37 +26,29 @@
     <div class="row g-3 align-items-end">
       <div class="col-12 col-md-4">
         <label class="form-label small" for="corte-busqueda">Cliente, teléfono o número</label>
-        <input id="corte-busqueda" class="form-control form-control-sm" type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" placeholder="Buscar cliente" />
+        <input id="corte-busqueda" class="form-control form-control-sm" type="search" [ngModel]="busqueda()" (ngModelChange)="actualizarBusqueda($event)" placeholder="Buscar cliente" />
       </div>
       <div class="col-12 col-md-3">
         <label class="form-label small" for="corte-comunidad">Comunidad</label>
-        <select id="corte-comunidad" class="form-select form-select-sm" [ngModel]="comunidadFiltro()" (ngModelChange)="comunidadFiltro.set($event)">
+        <select id="corte-comunidad" class="form-select form-select-sm" [ngModel]="comunidadFiltro()" (ngModelChange)="actualizarComunidad($event)">
           <option value="">Todas</option>
           @for (comunidad of comunidades(); track comunidad) { <option [value]="comunidad">{{ comunidad }}</option> }
         </select>
       </div>
       <div class="col-12 col-md-4">
         <label class="form-label small" for="corte-antena">Antena / sectorial</label>
-        <select id="corte-antena" class="form-select form-select-sm" [ngModel]="antenaFiltro()" (ngModelChange)="antenaFiltro.set($event)">
+        <select id="corte-antena" class="form-select form-select-sm" [ngModel]="antenaFiltro()" (ngModelChange)="actualizarAntena($event)">
           <option value="">Todas</option>
           @for (antena of antenas(); track antena) { <option [value]="antena">{{ antena }}</option> }
         </select>
       </div>
       <div class="col-12 col-md-auto">
-        <button class="btn btn-outline-secondary btn-sm" type="button" (click)="busqueda.set(''); comunidadFiltro.set(''); antenaFiltro.set('')">
+        <button class="btn btn-outline-secondary btn-sm" type="button" (click)="limpiarFiltros()">
           <i class="bi bi-x-circle me-1"></i>Limpiar
         </button>
       </div>
     </div>
 
-    <div class="cutoff-order-toolbar">
-      <button class="btn btn-outline-secondary btn-sm" type="button" (click)="abrirEditorOrden()" [disabled]="loading() || sectorialesOrdenadas().length === 0">
-        <i class="bi bi-arrow-down-up me-1" aria-hidden="true"></i>Ordenar torre / sectorial
-      </button>
-      <span class="text-muted small">{{ sectorialesOrdenadas().length }} sectoriales</span>
-      @if (mensajeOrden()) { <span class="text-success small" role="status">{{ mensajeOrden() }}</span> }
-      @if (errorOrden() && !editorOrdenAbierto()) { <span class="text-danger small" role="alert">{{ errorOrden() }}</span> }
-    </div>
   </div>
 
   <app-modal [visible]="editorOrdenAbierto()" title="Orden de torre / sectorial" width="700px" (closed)="cerrarEditorOrden()">
@@ -106,7 +107,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (row of filasFiltradas(); track row.contratoId) {
+            @for (row of filasPagina(); track row.contratoId) {
               <tr>
                 @for (column of columnas; track column.key) {
                   <td [class.text-danger]="column.key === 'adeudo' && row.adeudo > 0" [class.fw-semibold]="column.key === 'adeudo'">
@@ -117,6 +118,10 @@
             }
           </tbody>
         </table>
+      </div>
+      <div class="px-3 pb-3">
+        <app-pagination [totalItems]="filasFiltradas().length" [pageSize]="pageSize"
+                        [currentPage]="currentPage()" (pageChange)="currentPage.set($event)"></app-pagination>
       </div>
     }
   </div>

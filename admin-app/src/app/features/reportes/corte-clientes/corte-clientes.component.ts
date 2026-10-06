@@ -5,6 +5,7 @@ import { catchError, forkJoin, of } from 'rxjs';
 import { CorteCliente } from '../../../core/models/reporte.model';
 import { ReportesService } from '../../../core/services/reportes.service';
 import { ModalComponent } from '../../../shared/components/modal/modal.component';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 type CorteColumnKey = keyof CorteCliente;
 
@@ -29,7 +30,7 @@ const COLUMNS: CorteColumn[] = [
 @Component({
   selector: 'app-corte-clientes',
   standalone: true,
-  imports: [CommonModule, FormsModule, ModalComponent],
+  imports: [CommonModule, FormsModule, ModalComponent, PaginationComponent],
   templateUrl: './corte-clientes.component.html',
   styleUrl: './corte-clientes.component.scss',
 })
@@ -47,6 +48,8 @@ export class CorteClientesComponent implements OnInit {
   readonly guardandoOrden = signal(false);
   readonly mensajeOrden = signal('');
   readonly errorOrden = signal('');
+  readonly currentPage = signal(1);
+  readonly pageSize = 10;
   readonly columnas = COLUMNS;
 
   readonly comunidades = computed(() => [...new Set(this.data().map(row => row.comunidad).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')));
@@ -70,6 +73,10 @@ export class CorteClientesComponent implements OnInit {
         || a.clienteNombre.localeCompare(b.clienteNombre, 'es')
         || a.contratoId - b.contratoId;
     });
+  });
+  readonly filasPagina = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize;
+    return this.filasFiltradas().slice(start, start + this.pageSize);
   });
   readonly deudaTotal = computed(() => this.filasFiltradas().reduce((total, row) => total + row.adeudo, 0));
 
@@ -105,6 +112,7 @@ export class CorteClientesComponent implements OnInit {
       next: ({ reporte, orden }) => {
         this.data.set(reporte.data);
         this.ordenSectoriales.set(this.completarOrden(orden.ordenSectoriales, reporte.data));
+        this.currentPage.set(1);
         this.loading.set(false);
       },
       error: () => {
@@ -112,6 +120,28 @@ export class CorteClientesComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  actualizarBusqueda(value: string): void {
+    this.busqueda.set(value);
+    this.currentPage.set(1);
+  }
+
+  actualizarComunidad(value: string): void {
+    this.comunidadFiltro.set(value);
+    this.currentPage.set(1);
+  }
+
+  actualizarAntena(value: string): void {
+    this.antenaFiltro.set(value);
+    this.currentPage.set(1);
+  }
+
+  limpiarFiltros(): void {
+    this.busqueda.set('');
+    this.comunidadFiltro.set('');
+    this.antenaFiltro.set('');
+    this.currentPage.set(1);
   }
 
   abrirEditorOrden(): void {

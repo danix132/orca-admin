@@ -32,16 +32,6 @@
   min-width: 180px;
 }
 
-.cutoff-order-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid #dee2e6;
-}
-
 .cutoff-order-list {
   display: grid;
   gap: 2px;
@@ -90,4 +80,14 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+
+@media (max-width: 575.98px) {
+  .page-header > div:last-child {
+    align-items: flex-start !important;
+  }
+
+  .page-header > div:last-child > div:first-child {
+    justify-content: flex-start !important;
+  }
 }
