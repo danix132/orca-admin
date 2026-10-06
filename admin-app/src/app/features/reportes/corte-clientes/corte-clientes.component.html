@@ -51,7 +51,7 @@
 
   </div>
 
-  <app-modal [visible]="editorOrdenAbierto()" title="Orden de torre / sectorial" width="700px" (closed)="cerrarEditorOrden()">
+  <app-modal [visible]="editorOrdenAbierto()" title="Orden de torre / sectorial" width="700px" [fixedLayout]="true" (closed)="cerrarEditorOrden()">
     <div class="cutoff-order-dialog">
       <p class="text-muted small mb-3">Este orden se comparte con todos los equipos y se aplica a la lista y al Excel.</p>
       @if (sectorialesOrdenadas().length === 0) {

@@ -37,10 +37,16 @@
   white-space: pre-line;
 }
 
+.cutoff-order-dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .cutoff-order-list {
   display: grid;
   gap: 2px;
-  max-height: min(55vh, 480px);
   margin: 0;
   padding: 0 4px 0 0;
   overflow-y: auto;
@@ -52,7 +58,13 @@
 }
 
 .cutoff-order-tower-list {
-  max-height: min(24vh, 190px);
+  flex: 0 1 auto;
+  max-height: min(20vh, 170px);
+}
+
+.cutoff-order-list:not(.cutoff-order-tower-list) {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .cutoff-order-tower-item.is-selected {
