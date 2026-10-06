@@ -94,6 +94,10 @@ html, body {
   animation: fadeInUp 0.22s cubic-bezier(.4,0,.2,1) both;
 }
 
+body:has(.app-modal--fixed-layout) .page-content {
+  animation: none;
+}
+
 .page-header {
   display: flex;
   align-items: center;
