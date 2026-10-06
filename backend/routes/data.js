@@ -224,6 +224,60 @@ router.get('/reportes/pagos-clientes', async (req, res) => {
   }
 });
 
+router.get('/reportes/corte-clientes', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const [rows] = await db.query(
+      `SELECT overdue_contracts.*,
+              ROUND(overdue_contracts.mesesAtraso * overdue_contracts.mensualidad, 2) AS adeudo
+       FROM (
+         SELECT cc.id AS contratoId,
+                c.id AS clienteId,
+                CONCAT_WS(' ', c.first_name, c.last_name) AS clienteNombre,
+                COALESCE(c.city, '') AS comunidad,
+                COALESCE(c.address, '') AS direccion,
+                COALESCE(c.phone, '') AS telefono,
+                CONCAT('C-', cc.id) AS numeroContrato,
+                COALESCE(cc.antenna_no, '') AS numeroAntena,
+                CONCAT_WS(' - ', a.name, ans.name) AS antenaSectorial,
+                COALESCE(s.name, '') AS servicio,
+                COALESCE(s.price, 0) AS mensualidad,
+                TIMESTAMPDIFF(MONTH,
+                  COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
+                  CURDATE()) AS mesesAtraso
+         FROM customers_contracts cc
+         JOIN customers c ON cc.customer_id = c.id
+         LEFT JOIN services s ON s.id = cc.service_id
+         LEFT JOIN antennas_sectorials ans ON cc.sectorial_id = ans.id
+         LEFT JOIN antennas a ON ans.antenna_id = a.id
+         LEFT JOIN (
+           SELECT contract_id,
+                  MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
+           FROM contracts_payments
+           WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
+           GROUP BY contract_id
+         ) latest ON latest.contract_id = cc.id
+         WHERE cc.status = 1 AND cc.active = 'A' AND c.status = 1
+       ) overdue_contracts
+       WHERE overdue_contracts.mesesAtraso > 0
+       ORDER BY overdue_contracts.comunidad, overdue_contracts.clienteNombre, overdue_contracts.contratoId`
+    );
+    res.json({
+      data: rows.map(row => ({
+        ...row,
+        contratoId: Number(row.contratoId),
+        clienteId: Number(row.clienteId),
+        mesesAtraso: Number(row.mesesAtraso),
+        mensualidad: Number(row.mensualidad || 0),
+        adeudo: Number(row.adeudo || 0),
+      })),
+    });
+  } catch (err) {
+    console.error('Error building customer cutoff report:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/reportes/ingresos-mes', async (req, res) => {
   try {
     const db = req.app.locals.db;

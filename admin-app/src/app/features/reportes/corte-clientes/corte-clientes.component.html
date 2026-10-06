@@ -1,0 +1,81 @@
+<div class="page-content">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">Lista de corte de clientes</h2>
+      <span class="text-muted small">Contratos activos con periodos de pago vencidos</span>
+    </div>
+    <button class="btn btn-success" type="button" (click)="exportar()" [disabled]="loading()">
+      <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar a Excel
+    </button>
+  </div>
+
+  <div class="cutoff-print-date">
+    <i class="bi bi-printer me-2" aria-hidden="true"></i>Fecha de impresión: {{ fechaImpresion() }}
+  </div>
+
+  <div class="card-container mb-3">
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label small" for="corte-busqueda">Cliente, teléfono o número</label>
+        <input id="corte-busqueda" class="form-control form-control-sm" type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" placeholder="Buscar cliente" />
+      </div>
+      <div class="col-12 col-md-3">
+        <label class="form-label small" for="corte-comunidad">Comunidad</label>
+        <select id="corte-comunidad" class="form-select form-select-sm" [ngModel]="comunidadFiltro()" (ngModelChange)="comunidadFiltro.set($event)">
+          <option value="">Todas</option>
+          @for (comunidad of comunidades(); track comunidad) { <option [value]="comunidad">{{ comunidad }}</option> }
+        </select>
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label small" for="corte-antena">Antena / sectorial</label>
+        <select id="corte-antena" class="form-select form-select-sm" [ngModel]="antenaFiltro()" (ngModelChange)="antenaFiltro.set($event)">
+          <option value="">Todas</option>
+          @for (antena of antenas(); track antena) { <option [value]="antena">{{ antena }}</option> }
+        </select>
+      </div>
+      <div class="col-12 col-md-auto">
+        <button class="btn btn-outline-secondary btn-sm" type="button" (click)="busqueda.set(''); comunidadFiltro.set(''); antenaFiltro.set('')">
+          <i class="bi bi-x-circle me-1"></i>Limpiar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cutoff-summary" aria-live="polite">
+    <span><strong>{{ filasFiltradas().length }}</strong> contratos con atraso</span>
+    <span>Adeudo estimado: <strong>{{ deudaTotal() | currency:'MXN':'symbol':'1.2-2' }}</strong></span>
+  </div>
+
+  <div class="table-container">
+    @if (loading()) {
+      <div class="d-flex justify-content-center py-5"><div class="spinner-border text-primary" role="status"></div></div>
+    } @else if (error()) {
+      <div class="alert alert-danger m-3" role="alert">{{ error() }}</div>
+    } @else if (filasFiltradas().length === 0) {
+      <div class="text-center text-muted py-5">
+        {{ data().length === 0 ? 'No hay contratos activos con atraso.' : 'No hay resultados para estos filtros.' }}
+      </div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table table-hover align-middle cutoff-table">
+          <thead class="table-light">
+            <tr>
+              @for (column of columnas; track column.key) { <th>{{ column.label }}</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of filasFiltradas(); track row.contratoId) {
+              <tr>
+                @for (column of columnas; track column.key) {
+                  <td [class.text-danger]="column.key === 'adeudo' && row.adeudo > 0" [class.fw-semibold]="column.key === 'adeudo'">
+                    {{ mostrarValor(row, column.key) }}
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

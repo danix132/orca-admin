@@ -1,0 +1,33 @@
+.cutoff-print-date {
+  margin: -12px 0 16px;
+  color: #52616b;
+  font-size: 0.85rem;
+}
+
+.cutoff-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 14px 0;
+  color: #52616b;
+}
+
+.cutoff-summary strong {
+  color: #1f2937;
+}
+
+.cutoff-table {
+  min-width: 760px;
+}
+
+.cutoff-table th,
+.cutoff-table td {
+  white-space: nowrap;
+}
+
+.cutoff-table td:nth-child(1),
+.cutoff-table td:nth-child(4) {
+  white-space: normal;
+  min-width: 180px;
+}

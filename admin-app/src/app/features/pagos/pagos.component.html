@@ -160,39 +160,41 @@
       <div class="col-md-12">
         <label class="form-label fw-semibold" for="contrato-buscar">Contrato <span class="text-danger">*</span></label>
         @if (contratoSeleccionado(); as c) {
-          <div class="contract-card">
-            <div class="contract-card__info">
+          <div class="contract-selected">
+            <i class="bi bi-person-check contract-selected__icon" aria-hidden="true"></i>
+            <div class="contract-selected__info">
               <strong>{{ c.clienteNombre }}</strong>
-              <small>{{ c.servicioNombre }} · {{ c.numeroContrato }}{{ c.antenaSectorial ? ' · ' + c.antenaSectorial : '' }}</small>
+              <small>{{ c.servicioNombre }} · Contrato {{ c.numeroContrato }}{{ c.antenaSectorial ? ' · ' + c.antenaSectorial : '' }}</small>
             </div>
-            <div class="contract-card__price">
-              <small>Mensualidad</small>
+            <div class="contract-selected__price">
+              <span>Mensualidad</span>
               <strong>${{ c.precio | number:'1.2-2' }}</strong>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cambiarContrato()">Cambiar</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary contract-selected__change" (click)="cambiarContrato()">
+              <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Cambiar
+            </button>
           </div>
         } @else {
-          <div class="input-group">
-            <span class="input-group-text"><i class="bi bi-search"></i></span>
-            <input id="contrato-buscar" type="text" class="form-control" autocomplete="off"
-                   placeholder="Buscar por cliente, servicio o número de contrato"
-                   [value]="contratoBusqueda()" (input)="contratoBusqueda.set($any($event.target).value)" />
-          </div>
-          <ul class="contract-list">
-            @for (c of contratosFiltrados(); track c.id) {
-              <li>
-                <button type="button" class="contract-option" (click)="seleccionarContrato(c)">
-                  <span class="contract-option__info">
-                    <strong>{{ c.clienteNombre }}</strong>
-                    <small>{{ c.servicioNombre }} · {{ c.numeroContrato }}</small>
-                  </span>
-                  <span class="contract-option__price">${{ c.precio | number:'1.2-2' }}</span>
-                </button>
-              </li>
-            } @empty {
-              <li class="contract-empty">No se encontraron contratos activos.</li>
-            }
-          </ul>
+          <input id="contrato-buscar" type="text" class="form-control" autocomplete="off"
+                 placeholder="Buscar por cliente, servicio o número de contrato"
+                 [value]="contratoBusqueda()" (input)="contratoBusqueda.set($any($event.target).value)" />
+          @if (contratoBusqueda().trim()) {
+            <ul class="contract-list">
+              @for (c of contratosFiltrados(); track c.id) {
+                <li>
+                  <button type="button" class="contract-option" (click)="seleccionarContrato(c)">
+                    <span class="contract-option__info">
+                      <strong>{{ c.clienteNombre }}</strong>
+                      <small>{{ c.servicioNombre }} · {{ c.numeroContrato }}</small>
+                    </span>
+                    <span class="contract-option__price">${{ c.precio | number:'1.2-2' }}</span>
+                  </button>
+                </li>
+              } @empty {
+                <li class="contract-empty">No se encontraron contratos activos.</li>
+              }
+            </ul>
+          }
           @if (hasError('contratoId','min')) {
             <div class="text-danger small mt-1">Selecciona un contrato.</div>
           }

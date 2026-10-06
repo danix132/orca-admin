@@ -168,6 +168,42 @@ test('payment report binds month, method, antenna and sectorial filters', async 
   assert.equal(res.body.resumen.totalRecaudado, 500.5);
 });
 
+test('cutoff report returns active overdue contracts with customer and debt details', async () => {
+  let querySql;
+  const db = {
+    async query(sql) {
+      querySql = sql;
+      return [[{
+        contratoId: '18',
+        clienteId: '4',
+        clienteNombre: 'Cliente de prueba',
+        comunidad: 'La comunidad',
+        direccion: 'Calle 1',
+        telefono: '6620000000',
+        numeroContrato: 'C-18',
+        numeroAntena: '18.4',
+        antenaSectorial: 'Antena - Sectorial',
+        servicio: 'Servicio 300',
+        mensualidad: '300',
+        mesesAtraso: '3',
+        adeudo: '900',
+      }], []];
+    },
+  };
+  const res = response();
+
+  await handlers.get('/reportes/corte-clientes')(request({}, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.match(querySql, /cc\.status = 1 AND cc\.active = 'A' AND c\.status = 1/);
+  assert.match(querySql, /WHERE overdue_contracts\.mesesAtraso > 0/);
+  assert.match(querySql, /overdue_contracts\.mesesAtraso \* overdue_contracts\.mensualidad/);
+  assert.equal(res.body.data[0].contratoId, 18);
+  assert.equal(res.body.data[0].mesesAtraso, 3);
+  assert.equal(res.body.data[0].adeudo, 900);
+  assert.equal(res.body.data[0].comunidad, 'La comunidad');
+});
+
 test('network assignment updates only an active contract with a matching sectorial', async () => {
   const calls = [];
   const answers = [

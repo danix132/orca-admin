@@ -241,6 +241,7 @@ export class PagosComponent implements OnInit {
   cambiarContrato(): void {
     this.contratoSeleccionado.set(null);
     this.contratoBusqueda.set('');
+    this.ultimoPagoInfo.set('');
     this.form.controls.contratoId.setValue(0);
   }
 

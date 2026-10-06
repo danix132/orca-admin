@@ -9,6 +9,22 @@ export interface ReportePagoCliente {
   antenaSectorial?: string;
 }
 
+export interface CorteCliente {
+  contratoId: number;
+  clienteId: number;
+  clienteNombre: string;
+  comunidad: string;
+  direccion: string;
+  telefono: string;
+  numeroContrato: string;
+  numeroAntena: string;
+  antenaSectorial: string;
+  servicio: string;
+  mensualidad: number;
+  mesesAtraso: number;
+  adeudo: number;
+}
+
 export interface ReporteIngresoMes {
   mes: string;
   anio: number;

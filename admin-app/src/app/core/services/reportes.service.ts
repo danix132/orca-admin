@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ReportePagoCliente, ReporteIngresoMes, FiltroReportePagos, FiltroReporteIngresos, ResumenReportePagos, ResumenReporteIngresos } from '../models/reporte.model';
+import { CorteCliente, ReportePagoCliente, ReporteIngresoMes, FiltroReportePagos, FiltroReporteIngresos, ResumenReportePagos, ResumenReporteIngresos } from '../models/reporte.model';
 
 @Injectable({ providedIn: 'root' })
 export class ReportesService {
@@ -13,6 +13,10 @@ export class ReportesService {
       if (value !== undefined && value !== '') params = params.set(key, String(value));
     }
     return this.http.get<{ data: ReportePagoCliente[]; resumen: ResumenReportePagos }>('/api/data/reportes/pagos-clientes', { params });
+  }
+
+  getClientesCorte(): Observable<{ data: CorteCliente[] }> {
+    return this.http.get<{ data: CorteCliente[] }>('/api/data/reportes/corte-clientes');
   }
 
   getIngresosPorMes(filtro: FiltroReporteIngresos): Observable<{ data: ReporteIngresoMes[]; resumen: ResumenReporteIngresos }> {

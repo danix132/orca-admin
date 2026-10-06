@@ -35,6 +35,7 @@ const FALLBACK_MENU: MenuItem[] = [
     children: [
       { label: 'Pagos de clientes', icon: 'bi-receipt', route: '/reportes/pagos-clientes' },
       { label: 'Ingresos del mes', icon: 'bi-graph-up-arrow', route: '/reportes/ingresos-mes' },
+      { label: 'Corte de clientes', icon: 'bi-scissors', route: '/reportes/corte-clientes' },
     ],
   },
   {
@@ -73,6 +74,7 @@ export class MenuService {
     if (normalized.includes('servicio')) return 'bi-lightning-charge';
     if (normalized.includes('contrato')) return 'bi-file-earmark-text';
     if (normalized.includes('pago')) return 'bi-credit-card';
+    if (normalized.includes('corte')) return 'bi-scissors';
     if (normalized.includes('reporte') || normalized.includes('ingreso')) return 'bi-bar-chart-line';
     if (normalized.includes('antena')) return 'bi-broadcast-pin';
     if (normalized.includes('sectorial')) return 'bi-wifi';
@@ -86,6 +88,7 @@ export class MenuService {
     const key = `${String(title || '')} ${String(module || '')} ${String(url || '')}`.toLowerCase();
 
     if (key.includes('dashboard')) return '/dashboard';
+    if (key.includes('corte') && key.includes('cliente')) return '/reportes/corte-clientes';
     if (key.includes('cliente') && !key.includes('pago')) return '/clientes';
     if (key.includes('servicio')) return '/servicios';
     if (key.includes('contrato') && !key.includes('pago')) return '/contratos';
@@ -156,6 +159,18 @@ export class MenuService {
         if (entry.label !== 'Dashboard') {
           menu.push(entry);
         }
+      }
+
+      const reportsItem = menu.find(item => item.label.toLowerCase().includes('report'));
+      const cutoffItem = FALLBACK_MENU.find(item => item.label === 'Reportes')?.children?.find(child => child.route === '/reportes/corte-clientes');
+      if (reportsItem && cutoffItem) {
+        reportsItem.children ??= [];
+        if (!reportsItem.children.some(child => child.route === cutoffItem.route)) {
+          reportsItem.children.push(cutoffItem);
+        }
+      } else if (!reportsItem) {
+        const fallbackReports = FALLBACK_MENU.find(item => item.label === 'Reportes');
+        if (fallbackReports) menu.push(fallbackReports);
       }
 
       this.menuItems.set(menu.length > 0 ? menu : FALLBACK_MENU);
