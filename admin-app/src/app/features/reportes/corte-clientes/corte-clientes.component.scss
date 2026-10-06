@@ -56,6 +56,21 @@
   border-bottom: 1px solid #edf0f2;
 }
 
+.cutoff-order-list.cdk-drop-list-dragging .cutoff-order-item:not(.cdk-drag-placeholder) {
+  transition: transform 180ms ease;
+}
+
+.cutoff-order-item.cdk-drag-placeholder {
+  background: #edf3f6;
+  opacity: 0.45;
+}
+
+.cutoff-order-item.cdk-drag-preview {
+  border: 1px solid #d6e0e5;
+  background: #fff;
+  box-shadow: 0 4px 12px rgb(31 41 55 / 16%);
+}
+
 .cutoff-order-index {
   width: 24px;
   color: #52616b;
@@ -69,15 +84,27 @@
   font-size: 0.875rem;
 }
 
-.cutoff-order-actions {
-  display: flex;
-  gap: 4px;
+.cutoff-order-handle {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  background: #fff;
+  color: #52616b;
+  cursor: grab;
+  touch-action: none;
 }
 
-.cutoff-order-actions .btn {
-  width: 34px;
-  height: 34px;
-  padding: 0;
+.cutoff-order-handle:active {
+  cursor: grabbing;
+}
+
+.cutoff-order-handle:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
 }
 
 .cutoff-order-footer {

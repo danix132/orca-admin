@@ -1,6 +1,7 @@
 import { Component, computed, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { catchError, forkJoin, of } from 'rxjs';
 import { CorteCliente } from '../../../core/models/reporte.model';
 import { ReportesService } from '../../../core/services/reportes.service';
@@ -30,7 +31,7 @@ const COLUMNS: CorteColumn[] = [
 @Component({
   selector: 'app-corte-clientes',
   standalone: true,
-  imports: [CommonModule, FormsModule, ModalComponent, PaginationComponent],
+  imports: [CommonModule, FormsModule, ModalComponent, PaginationComponent, CdkDrag, CdkDragHandle, CdkDropList],
   templateUrl: './corte-clientes.component.html',
   styleUrl: './corte-clientes.component.scss',
 })
@@ -157,10 +158,20 @@ export class CorteClientesComponent implements OnInit {
     this.editorOrdenAbierto.set(false);
   }
 
-  moverSectorial(id: number, desplazamiento: -1 | 1): void {
+  moverSectorialArrastrando(event: Pick<CdkDragDrop<SectorialOrdenable[]>, 'previousIndex' | 'currentIndex'>): void {
+    if (event.previousIndex === event.currentIndex || this.guardandoOrden()) return;
+    const orden = [...this.ordenSectorialesBorrador()];
+    moveItemInArray(orden, event.previousIndex, event.currentIndex);
+    this.ordenSectorialesBorrador.set(orden);
+    this.mensajeOrden.set('');
+  }
+
+  manejarTecladoOrden(event: KeyboardEvent, id: number): void {
+    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || this.guardandoOrden()) return;
+    event.preventDefault();
     const orden = [...this.ordenSectorialesBorrador()];
     const indice = orden.indexOf(id);
-    const nuevoIndice = indice + desplazamiento;
+    const nuevoIndice = indice + (event.key === 'ArrowUp' ? -1 : 1);
     if (indice < 0 || nuevoIndice < 0 || nuevoIndice >= orden.length) return;
     [orden[indice], orden[nuevoIndice]] = [orden[nuevoIndice], orden[indice]];
     this.ordenSectorialesBorrador.set(orden);

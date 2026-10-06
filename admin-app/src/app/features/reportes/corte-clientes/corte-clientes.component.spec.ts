@@ -86,13 +86,24 @@ describe('CorteClientesComponent', () => {
     component.ordenSectoriales.set([3, 9]);
     component.abrirEditorOrden();
 
-    component.moverSectorial(3, 1);
+    component.moverSectorialArrastrando({ previousIndex: 0, currentIndex: 1 });
     expect(component.ordenSectorialesBorrador()).toEqual([9, 3]);
     expect(component.ordenSectoriales()).toEqual([3, 9]);
 
     component.cerrarEditorOrden();
     expect(component.editorOrdenAbierto()).toBeFalse();
     expect(component.ordenSectorialesBorrador()).toEqual([3, 9]);
+  });
+
+  it('moves a sectorial with the accessible keyboard shortcut', () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.ordenSectorialesBorrador.set([3, 9]);
+    const event = new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true });
+
+    component.manejarTecladoOrden(event, 3);
+
+    expect(component.ordenSectorialesBorrador()).toEqual([9, 3]);
+    expect(event.defaultPrevented).toBeTrue();
   });
 
   it('shows ten rows per page and resets pagination when filters change', () => {
