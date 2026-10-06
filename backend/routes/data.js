@@ -1,5 +1,21 @@
 const express = require('express');
 const router = express.Router();
+const ACTIVE_CUSTOMER_ARREARS_SQL = `
+  SELECT cc.customer_id,
+         MAX(TIMESTAMPDIFF(MONTH,
+           COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
+           CURDATE())) AS meses_atraso
+  FROM customers_contracts cc
+  JOIN customers c ON cc.customer_id = c.id
+  LEFT JOIN (
+    SELECT contract_id,
+           MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
+    FROM contracts_payments
+    WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
+    GROUP BY contract_id
+  ) latest ON latest.contract_id = cc.id
+  WHERE cc.status = 1 AND cc.active = 'A' AND c.status = 1
+  GROUP BY cc.customer_id`;
 
 /**
  * GET /api/data/pagos
@@ -555,22 +571,7 @@ router.get('/dashboard/resumen', async (req, res) => {
           SUM(CASE WHEN meses_atraso = 2 THEN 1 ELSE 0 END) AS atraso2,
           SUM(CASE WHEN meses_atraso >= 3 THEN 1 ELSE 0 END) AS atraso3,
           SUM(CASE WHEN meses_atraso > 0 THEN 1 ELSE 0 END) AS pendiente_total
-         FROM (
-           SELECT TIMESTAMPDIFF(MONTH,
-             COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
-             CURDATE()) AS meses_atraso
-           FROM customers_contracts cc
-           JOIN customers c ON cc.customer_id = c.id
-           LEFT JOIN (
-             SELECT contract_id,
-                    MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
-             FROM contracts_payments
-             WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
-             GROUP BY contract_id
-           ) latest ON latest.contract_id = cc.id
-           WHERE cc.status = 1 AND cc.active = 'A'
-             AND c.status = 1
-         ) overdue_periods`
+         FROM (${ACTIVE_CUSTOMER_ARREARS_SQL}) overdue_periods`
     );
 
     res.json({
@@ -606,23 +607,8 @@ router.get('/dashboard/clientes-atraso', async (req, res) => {
     if (!condition) return res.status(400).json({ error: 'Nivel de atraso no válido.' });
 
     const [rows] = await req.app.locals.db.query(
-      `SELECT DISTINCT customer_id
-       FROM (
-         SELECT cc.customer_id,
-                TIMESTAMPDIFF(MONTH,
-                  COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
-                  CURDATE()) AS meses_atraso
-         FROM customers_contracts cc
-         JOIN customers c ON cc.customer_id = c.id
-         LEFT JOIN (
-           SELECT contract_id,
-                  MAX(STR_TO_DATE(CONCAT(LPAD(year_payment, 4, '0'), '-', LPAD(month_payment, 2, '0'), '-01'), '%Y-%m-%d')) AS ultimo_mes_pagado
-           FROM contracts_payments
-           WHERE CAST(month_payment AS UNSIGNED) BETWEEN 1 AND 12
-           GROUP BY contract_id
-         ) latest ON latest.contract_id = cc.id
-         WHERE cc.status = 1 AND cc.active = 'A' AND c.status = 1
-       ) overdue_periods
+      `SELECT customer_id
+       FROM (${ACTIVE_CUSTOMER_ARREARS_SQL}) overdue_periods
        WHERE meses_atraso ${condition}`
     );
     res.json({ clienteIds: rows.map(row => Number(row.customer_id)) });

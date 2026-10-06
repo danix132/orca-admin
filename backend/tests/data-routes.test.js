@@ -67,6 +67,8 @@ test('dashboard counts customers with current active and suspended contracts', a
   assert.match(queries[3], /EXISTS/);
   assert.match(queries[3], /cc\.active = 'A'/);
   assert.match(queries[4], /cc\.active = 'A'/);
+  assert.match(queries[4], /MAX\(TIMESTAMPDIFF\(MONTH/);
+  assert.match(queries[4], /GROUP BY cc\.customer_id/);
 });
 
 test('dashboard overdue customer list uses the selected current-contract bucket', async () => {
@@ -79,7 +81,30 @@ test('dashboard overdue customer list uses the selected current-contract bucket'
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.clienteIds, [14, 27]);
   assert.match(querySql, /cc\.status = 1 AND cc\.active = 'A' AND c\.status = 1/);
+  assert.match(querySql, /MAX\(TIMESTAMPDIFF\(MONTH/);
+  assert.match(querySql, /GROUP BY cc\.customer_id/);
   assert.match(querySql, /WHERE meses_atraso = 1/);
+});
+
+test('dashboard overdue customer links use exclusive current-client buckets', async () => {
+  const levels = [
+    ['al-corriente', /WHERE meses_atraso <= 0/],
+    ['1-mes', /WHERE meses_atraso = 1/],
+    ['2-meses', /WHERE meses_atraso = 2/],
+    ['3-mas', /WHERE meses_atraso >= 3/],
+  ];
+
+  for (const [nivel, bucket] of levels) {
+    let querySql;
+    const db = { async query(sql) { querySql = sql; return [[], []]; } };
+    const res = response();
+
+    await handlers.get('/dashboard/clientes-atraso')(request({ nivel }, db), res);
+
+    assert.equal(res.statusCode, 200);
+    assert.match(querySql, /GROUP BY cc\.customer_id/);
+    assert.match(querySql, bucket);
+  }
 });
 
 test('dashboard overdue customer list rejects unsupported buckets', async () => {
