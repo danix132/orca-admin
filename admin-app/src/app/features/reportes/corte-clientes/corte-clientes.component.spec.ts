@@ -69,6 +69,53 @@ describe('CorteClientesComponent', () => {
     expect(worksheet!.getRow(7).getCell(5).value).toBe('$900.00\nsep, oct, nov');
   });
 
+  it('exports only clients two or more months overdue and colors rows by overdue months', async () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.data.set([1, 2, 3, 4].map(monthsAtraso => ({
+      contratoId: monthsAtraso,
+      clienteId: monthsAtraso,
+      clienteNombre: `Cliente ${monthsAtraso}`,
+      comunidad: 'Comunidad',
+      direccion: '',
+      telefono: '',
+      numeroContrato: `C-${monthsAtraso}`,
+      numeroAntena: '',
+      sectorialId: 1,
+      torreNombre: 'Torre',
+      antenaSectorial: 'Torre - Sectorial',
+      servicio: 'Servicio',
+      mensualidad: 100,
+      mesesAtraso: monthsAtraso,
+      mesesPendientes: Array.from({ length: monthsAtraso }, (_, index) => `mes ${index + 1}`),
+      adeudo: monthsAtraso * 100,
+    })));
+    const createObjectURL = spyOn(URL, 'createObjectURL').and.returnValue('blob:test');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    await component.exportar();
+
+    const blob = createObjectURL.calls.mostRecent().args[0] as Blob;
+    const exceljsModule = await import('exceljs') as typeof import('exceljs') & { default?: typeof import('exceljs') };
+    const ExcelJS = exceljsModule.default ?? exceljsModule;
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await blob.arrayBuffer());
+    const worksheet = workbook.getWorksheet('Corte de clientes');
+
+    expect(String(worksheet!.getCell('A3').value)).toContain('2 o más meses de atraso: 3');
+    expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente 2');
+    const orangeFill = worksheet!.getRow(5).getCell(1).fill;
+    expect(orangeFill.type).toBe('pattern');
+    if (orangeFill.type === 'pattern') expect(orangeFill.fgColor?.argb).toBe('FFFFC000');
+    expect(worksheet!.getRow(6).getCell(1).value).toBe('Cliente 3');
+    const threeMonthFill = worksheet!.getRow(6).getCell(1).fill;
+    expect(threeMonthFill).toBeUndefined();
+    expect(worksheet!.getRow(7).getCell(1).value).toBe('Cliente 4');
+    const redFill = worksheet!.getRow(7).getCell(1).fill;
+    expect(redFill.type).toBe('pattern');
+    if (redFill.type === 'pattern') expect(redFill.fgColor?.argb).toBe('FFFF0000');
+    expect(worksheet!.getRow(7).getCell(1).font.color?.argb).toBe('FFFFFFFF');
+    expect(worksheet!.rowCount).toBe(7);
+  });
+
   it('keeps newly encountered sectorials after the saved order', () => {
     const component = new CorteClientesComponent({} as unknown as ReportesService);
     component.data.set([

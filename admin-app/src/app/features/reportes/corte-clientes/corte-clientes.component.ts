@@ -303,6 +303,8 @@ export class CorteClientesComponent implements OnInit {
 
   async exportar(): Promise<void> {
     const columns = this.columnas;
+    const filasExportadas = this.filasFiltradas().filter(row => row.mesesAtraso >= 2);
+    const adeudoExportado = filasExportadas.reduce((total, row) => total + row.adeudo, 0);
 
     const printedAt = new Date();
     this.fechaImpresion.set(this.formatearFecha(printedAt));
@@ -314,12 +316,12 @@ export class CorteClientesComponent implements OnInit {
 
     worksheet.addRow(['LISTA DE CORTE DE CLIENTES']);
     worksheet.addRow([`Fecha de impresión: ${this.formatearFecha(printedAt)}`]);
-    worksheet.addRow([`Contratos con atraso: ${this.filasFiltradas().length} | Adeudo estimado: ${this.formatearMoneda(this.deudaTotal())}`]);
+    worksheet.addRow([`Contratos con 2 o más meses de atraso: ${filasExportadas.length} | Adeudo estimado: ${this.formatearMoneda(adeudoExportado)}`]);
     const header = worksheet.addRow(columns.map(column => column.label));
     header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
     const filasPorTorre = new Map<string, CorteCliente[]>();
-    for (const row of this.filasFiltradas()) {
+    for (const row of filasExportadas) {
       const torre = row.torreNombre.trim() || 'Sin torre';
       const filas = filasPorTorre.get(torre) ?? [];
       filas.push(row);
@@ -335,6 +337,13 @@ export class CorteClientesComponent implements OnInit {
           return String(row[column.key] ?? '');
         }));
         excelRow.height = 30;
+        if (row.mesesAtraso === 2 || row.mesesAtraso > 3) {
+          const color = row.mesesAtraso === 2 ? 'FFFFC000' : 'FFFF0000';
+          excelRow.eachCell(cell => {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+            if (row.mesesAtraso > 3) cell.font = { color: { argb: 'FFFFFFFF' } };
+          });
+        }
       }
     }
 
@@ -344,7 +353,7 @@ export class CorteClientesComponent implements OnInit {
     worksheet.getRow(1).font = { bold: true, size: 16 };
     worksheet.getRow(2).font = { italic: true, color: { argb: 'FF52616B' } };
     worksheet.views = [{ state: 'frozen', ySplit: 4 }];
-    if (this.filasFiltradas().length > 0) {
+    if (filasExportadas.length > 0) {
       worksheet.autoFilter = {
         from: worksheet.getCell(4, 1).address,
         to: worksheet.getCell(worksheet.rowCount, columns.length).address,
