@@ -183,6 +183,7 @@ test('cutoff report returns active overdue contracts with customer and debt deta
         clienteId: '4',
         clienteNombre: 'Cliente de prueba',
         sectorialId: '7',
+        torreId: '2',
         comunidad: 'La comunidad',
         direccion: 'Calle 1',
         telefono: '6620000000',
@@ -211,6 +212,7 @@ test('cutoff report returns active overdue contracts with customer and debt deta
   assert.equal(res.body.data[0].contratoId, 18);
   assert.equal(res.body.data[0].mesesAtraso, 3);
   assert.equal(res.body.data[0].sectorialId, 7);
+  assert.equal(res.body.data[0].torreId, 2);
   assert.equal(res.body.data[0].torreNombre, 'Antena');
   assert.deepEqual(res.body.data[0].mesesPendientes, ['sep', 'oct', 'nov']);
   assert.equal(res.body.data[0].adeudo, 900);

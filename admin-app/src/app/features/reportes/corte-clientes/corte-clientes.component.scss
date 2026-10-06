@@ -48,8 +48,37 @@
 }
 
 .cutoff-order-tower {
-  max-width: 420px;
   margin-bottom: 14px;
+}
+
+.cutoff-order-tower-list {
+  max-height: min(24vh, 190px);
+}
+
+.cutoff-order-tower-item.is-selected {
+  background: #eef5ff;
+}
+
+.cutoff-order-tower-choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.cutoff-order-tower-choice.is-selected {
+  color: #084298;
+  font-weight: 600;
+}
+
+.cutoff-order-tower-choice:disabled {
+  opacity: 0.65;
 }
 
 .cutoff-order-item {

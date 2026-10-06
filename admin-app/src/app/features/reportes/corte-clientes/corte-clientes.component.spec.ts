@@ -1,5 +1,6 @@
 import { ReportesService } from '../../../core/services/reportes.service';
 import { CorteClientesComponent } from './corte-clientes.component';
+import { of } from 'rxjs';
 
 describe('CorteClientesComponent', () => {
   it('exports the print date and fixed columns while respecting the shared sectorial order', async () => {
@@ -78,9 +79,11 @@ describe('CorteClientesComponent', () => {
     component.abrirEditorOrden();
 
     expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([3, 9]);
-    expect(component.torresEnEdicion()).toEqual(['Torre guardada', 'Torre nueva']);
+    expect(component.torresEnEdicion().map(torre => torre.nombre)).toEqual(['Torre guardada', 'Torre nueva']);
     expect(component.sectorialesEnEdicion().map(sectorial => sectorial.id)).toEqual([3]);
-    component.seleccionarTorre('Torre nueva');
+    const torreNueva = component.torresEnEdicion().find(torre => torre.nombre === 'Torre nueva');
+    expect(torreNueva).toBeDefined();
+    component.seleccionarTorre(torreNueva!.id);
     expect(component.sectorialesEnEdicion().map(sectorial => sectorial.id)).toEqual([9]);
   });
 
@@ -102,8 +105,11 @@ describe('CorteClientesComponent', () => {
     expect(component.ordenSectorialesBorrador()).toEqual([3, 9]);
   });
 
-  it('reorders a sectorial without changing the positions of other towers', () => {
-    const component = new CorteClientesComponent({} as unknown as ReportesService);
+  it('keeps the table grouped when reordering sectorials and towers', () => {
+    const reportesService = {
+      guardarOrdenCorteClientes: (ordenSectoriales: number[]) => of({ success: true, ordenSectoriales }),
+    } as unknown as ReportesService;
+    const component = new CorteClientesComponent(reportesService);
     component.data.set([
       { contratoId: 1, clienteId: 1, clienteNombre: 'A', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 3, torreNombre: 'Torre A', sectorialNombre: 'Sectorial 1', antenaSectorial: 'Torre A - Sectorial 1', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
       { contratoId: 2, clienteId: 2, clienteNombre: 'B', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 4, torreNombre: 'Torre B', sectorialNombre: 'Sectorial 2', antenaSectorial: 'Torre B - Sectorial 2', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
@@ -115,7 +121,36 @@ describe('CorteClientesComponent', () => {
     expect(component.sectorialesEnEdicion().map(sectorial => sectorial.id)).toEqual([3, 9]);
     component.moverSectorialArrastrando({ previousIndex: 0, currentIndex: 1 });
 
-    expect(component.ordenSectorialesBorrador()).toEqual([9, 4, 3]);
+    expect(component.ordenSectorialesBorrador()).toEqual([9, 3, 4]);
+    component.guardarOrden();
+    expect(component.ordenSectoriales()).toEqual([9, 3, 4]);
+    expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([9, 3, 4]);
+
+    component.abrirEditorOrden();
+    component.moverTorreArrastrando({ previousIndex: 0, currentIndex: 1 });
+
+    expect(component.ordenSectorialesBorrador()).toEqual([4, 9, 3]);
+    component.guardarOrden();
+    expect(component.ordenSectoriales()).toEqual([4, 9, 3]);
+    expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([4, 9, 3]);
+  });
+
+  it('groups previously interleaved saved sectorials by tower when loading', () => {
+    const filas = [
+      { contratoId: 1, clienteId: 1, clienteNombre: 'A', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 3, torreNombre: 'Torre A', sectorialNombre: 'Sectorial 1', antenaSectorial: 'Torre A - Sectorial 1', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
+      { contratoId: 2, clienteId: 2, clienteNombre: 'B', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 4, torreNombre: 'Torre B', sectorialNombre: 'Sectorial 2', antenaSectorial: 'Torre B - Sectorial 2', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
+      { contratoId: 3, clienteId: 3, clienteNombre: 'C', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 9, torreNombre: 'Torre A', sectorialNombre: 'Sectorial 3', antenaSectorial: 'Torre A - Sectorial 3', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
+    ];
+    const reportesService = {
+      getClientesCorte: () => of({ data: filas }),
+      getOrdenCorteClientes: () => of({ ordenSectoriales: [3, 4, 9] }),
+    } as unknown as ReportesService;
+    const component = new CorteClientesComponent(reportesService);
+
+    component.cargar();
+
+    expect(component.ordenSectoriales()).toEqual([3, 9, 4]);
+    expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([3, 9, 4]);
   });
 
   it('moves a sectorial with the accessible keyboard shortcut', () => {

@@ -58,11 +58,30 @@
         <p class="text-muted small mb-0">No hay sectoriales para ordenar.</p>
       } @else {
         <div class="cutoff-order-tower">
-          <label class="form-label small" for="corte-orden-torre">Primero selecciona una torre</label>
-          <select id="corte-orden-torre" class="form-select form-select-sm" [ngModel]="torreSeleccionada()" (ngModelChange)="seleccionarTorre($event)">
-            @for (torre of torresEnEdicion(); track torre) { <option [value]="torre">{{ torre }}</option> }
-          </select>
+          <p class="form-label small mb-2">Orden de torres</p>
+          <ol class="cutoff-order-list cutoff-order-tower-list" aria-label="Orden de torres" cdkDropList
+              [cdkDropListData]="torresEnEdicion()" [cdkDropListDisabled]="guardandoOrden()"
+              (cdkDropListDropped)="moverTorreArrastrando($event)">
+            @for (torre of torresEnEdicion(); track torre.id; let index = $index) {
+              <li class="cutoff-order-item cutoff-order-tower-item" cdkDrag [class.is-selected]="torre.id === torreSeleccionada()" [cdkDragDisabled]="guardandoOrden()">
+                <button class="cutoff-order-tower-choice" type="button" [disabled]="guardandoOrden()"
+                  [class.is-selected]="torre.id === torreSeleccionada()"
+                        [attr.aria-pressed]="torre.id === torreSeleccionada()" (click)="seleccionarTorre(torre.id)">
+                  <span class="cutoff-order-index">{{ index + 1 }}</span>
+                  <span class="cutoff-order-name">{{ torre.nombre }}</span>
+                </button>
+                <button class="cutoff-order-handle" type="button" cdkDragHandle [disabled]="guardandoOrden()"
+                        [attr.aria-label]="'Arrastrar para reordenar la torre ' + torre.nombre"
+                        [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
+                        title="Arrastrar o usar Alt + flechas para reordenar"
+                        (keydown)="manejarTecladoTorre($event, torre.id)">
+                  <i class="bi bi-grip-vertical" aria-hidden="true"></i>
+                </button>
+              </li>
+            }
+          </ol>
         </div>
+        <p class="form-label small mb-2">Sectoriales de {{ torreSeleccionadaNombre() }}</p>
         @if (sectorialesEnEdicion().length === 0) {
           <p class="text-muted small mb-0">Esta torre no tiene sectoriales para ordenar.</p>
         } @else {

@@ -18,7 +18,13 @@ interface CorteColumn {
 interface SectorialOrdenable {
   id: number;
   nombre: string;
+  torreKey: string;
   torreNombre: string;
+}
+
+interface TorreOrdenable {
+  id: string;
+  nombre: string;
 }
 
 const COLUMNS: CorteColumn[] = [
@@ -59,8 +65,15 @@ export class CorteClientesComponent implements OnInit {
   readonly antenas = computed(() => [...new Set(this.data().map(row => row.antenaSectorial).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')));
   readonly sectorialesOrdenadas = computed(() => this.crearListaSectoriales(this.ordenSectoriales()));
   readonly sectorialesBorrador = computed(() => this.crearListaSectoriales(this.ordenSectorialesBorrador()));
-  readonly torresEnEdicion = computed(() => [...new Set(this.sectorialesBorrador().map(sectorial => sectorial.torreNombre))]);
-  readonly sectorialesEnEdicion = computed(() => this.sectorialesBorrador().filter(sectorial => sectorial.torreNombre === this.torreSeleccionada()));
+  readonly torresEnEdicion = computed(() => {
+    const torres = new Map<string, TorreOrdenable>();
+    for (const sectorial of this.sectorialesBorrador()) {
+      if (!torres.has(sectorial.torreKey)) torres.set(sectorial.torreKey, { id: sectorial.torreKey, nombre: sectorial.torreNombre });
+    }
+    return [...torres.values()];
+  });
+  readonly torreSeleccionadaNombre = computed(() => this.torresEnEdicion().find(torre => torre.id === this.torreSeleccionada())?.nombre ?? '');
+  readonly sectorialesEnEdicion = computed(() => this.sectorialesBorrador().filter(sectorial => sectorial.torreKey === this.torreSeleccionada()));
   readonly filasFiltradas = computed(() => {
     const term = this.busqueda().trim().toLocaleLowerCase();
     const community = this.comunidadFiltro();
@@ -91,10 +104,13 @@ export class CorteClientesComponent implements OnInit {
     const sectoriales = new Map<number, SectorialOrdenable>();
     for (const row of this.data()) {
       if (row.sectorialId > 0) {
+        const torreId = Number(row.torreId || 0);
+        const torreNombre = row.torreNombre || 'Sin torre asignada';
         sectoriales.set(row.sectorialId, {
           id: row.sectorialId,
           nombre: row.sectorialNombre || row.antenaSectorial || `Sectorial ${row.sectorialId}`,
-          torreNombre: row.torreNombre || 'Sin torre asignada',
+          torreKey: torreId > 0 ? `id:${torreId}` : `nombre:${torreNombre}`,
+          torreNombre,
         });
       }
     }
@@ -157,7 +173,7 @@ export class CorteClientesComponent implements OnInit {
 
   abrirEditorOrden(): void {
     this.ordenSectorialesBorrador.set([...this.ordenSectoriales()]);
-    this.torreSeleccionada.set(this.torresEnEdicion()[0] ?? '');
+    this.torreSeleccionada.set(this.torresEnEdicion()[0]?.id ?? '');
     this.mensajeOrden.set('');
     this.errorOrden.set('');
     this.editorOrdenAbierto.set(true);
@@ -173,8 +189,24 @@ export class CorteClientesComponent implements OnInit {
     this.reordenarSectoriales(this.sectorialesEnEdicion().map(sectorial => sectorial.id), event.previousIndex, event.currentIndex);
   }
 
-  seleccionarTorre(nombre: string): void {
-    this.torreSeleccionada.set(nombre);
+  moverTorreArrastrando(event: Pick<CdkDragDrop<TorreOrdenable[]>, 'previousIndex' | 'currentIndex'>): void {
+    this.reordenarTorres(event.previousIndex, event.currentIndex);
+  }
+
+  seleccionarTorre(torreKey: string): void {
+    this.torreSeleccionada.set(torreKey);
+  }
+
+  private reordenarTorres(previousIndex: number, currentIndex: number): void {
+    if (previousIndex === currentIndex || this.guardandoOrden()) return;
+    const torres = [...this.torresEnEdicion()];
+    if (previousIndex < 0 || currentIndex < 0 || previousIndex >= torres.length || currentIndex >= torres.length) return;
+    moveItemInArray(torres, previousIndex, currentIndex);
+    const sectoriales = this.sectorialesBorrador();
+    this.ordenSectorialesBorrador.set(torres.flatMap(torre =>
+      sectoriales.filter(sectorial => sectorial.torreKey === torre.id).map(sectorial => sectorial.id)
+    ));
+    this.mensajeOrden.set('');
   }
 
   private reordenarSectoriales(ids: number[], previousIndex: number, currentIndex: number): void {
@@ -188,8 +220,9 @@ export class CorteClientesComponent implements OnInit {
     if (posiciones.length !== ids.length || previousIndex < 0 || currentIndex < 0 || currentIndex >= posiciones.length) return;
     const ordenDeLaTorre = posiciones.map(index => orden[index]);
     moveItemInArray(ordenDeLaTorre, previousIndex, currentIndex);
-    posiciones.forEach((index, position) => orden[index] = ordenDeLaTorre[position]);
-    this.ordenSectorialesBorrador.set(orden);
+    const ordenRestante = orden.filter(id => !idsDeLaTorre.has(id));
+    ordenRestante.splice(posiciones[0], 0, ...ordenDeLaTorre);
+    this.ordenSectorialesBorrador.set(ordenRestante);
     this.mensajeOrden.set('');
   }
 
@@ -201,6 +234,15 @@ export class CorteClientesComponent implements OnInit {
     const nuevoIndice = indice + (event.key === 'ArrowUp' ? -1 : 1);
     if (indice < 0 || nuevoIndice < 0 || nuevoIndice >= sectoriales.length) return;
     this.reordenarSectoriales(sectoriales, indice, nuevoIndice);
+  }
+
+  manejarTecladoTorre(event: KeyboardEvent, torreKey: string): void {
+    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || this.guardandoOrden()) return;
+    event.preventDefault();
+    const indice = this.torresEnEdicion().findIndex(torre => torre.id === torreKey);
+    const nuevoIndice = indice + (event.key === 'ArrowUp' ? -1 : 1);
+    if (indice < 0 || nuevoIndice < 0 || nuevoIndice >= this.torresEnEdicion().length) return;
+    this.reordenarTorres(indice, nuevoIndice);
   }
 
   guardarOrden(): void {
@@ -225,14 +267,26 @@ export class CorteClientesComponent implements OnInit {
 
   private completarOrden(ordenGuardado: number[], filas: CorteCliente[]): number[] {
     const nombres = new Map<number, string>();
+    const torresPorSectorial = new Map<number, string>();
     for (const row of filas) {
-      if (row.sectorialId > 0) nombres.set(row.sectorialId, row.antenaSectorial || `Sectorial ${row.sectorialId}`);
+      if (row.sectorialId > 0) {
+        const torreId = Number(row.torreId || 0);
+        const torreNombre = row.torreNombre || 'Sin torre asignada';
+        nombres.set(row.sectorialId, row.sectorialNombre || row.antenaSectorial || `Sectorial ${row.sectorialId}`);
+        torresPorSectorial.set(row.sectorialId, torreId > 0 ? `id:${torreId}` : `nombre:${torreNombre}`);
+      }
     }
     const disponibles = new Set(nombres.keys());
     const guardados = [...new Set(ordenGuardado)].filter(id => disponibles.has(id));
     const nuevos = [...disponibles].filter(id => !guardados.includes(id))
       .sort((a, b) => nombres.get(a)!.localeCompare(nombres.get(b)!, 'es'));
-    return [...guardados, ...nuevos];
+    const torres = new Map<string, number[]>();
+    for (const id of [...guardados, ...nuevos]) {
+      const torre = torresPorSectorial.get(id) ?? `id:${id}`;
+      if (!torres.has(torre)) torres.set(torre, []);
+      torres.get(torre)!.push(id);
+    }
+    return [...torres.values()].flat();
   }
 
   mostrarValor(row: CorteCliente, key: CorteColumnKey): string {
