@@ -383,21 +383,21 @@
   min-width: 0;
 
   .payments-col-number { width: 4%; }
-  .payments-col-customer { width: 17%; }
-  .payments-col-network { width: 16%; }
+  .payments-col-customer { width: 18%; }
+  .payments-col-network { width: 15%; }
   .payments-col-amount { width: 26%; }
   .payments-col-period { width: 9%; }
-  .payments-col-method { width: 11%; }
+  .payments-col-method { width: 10%; }
   .payments-col-date { width: 10%; }
-  .payments-col-actions { width: 7%; }
+  .payments-col-actions { width: 8%; }
   
   thead {
     background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
     border-bottom: 3px solid #2563eb;
     
     tr th {
-      padding: 10px 5px;
-      font-size: 0.65rem;
+      padding: 12px 6px;
+      font-size: 0.74rem;
       font-weight: 700;
       color: #475569;
       text-transform: uppercase;
@@ -426,8 +426,8 @@
       }
       
       td {
-        padding: 9px 5px;
-        font-size: 0.72rem;
+        padding: 12px 6px;
+        font-size: 0.92rem;
         color: #334155;
         font-weight: 500;
         text-align: left;
@@ -459,7 +459,7 @@
   .badge {
     padding: 5px 10px;
     border-radius: 6px;
-    font-size: 0.7rem;
+    font-size: 0.78rem;
     font-weight: 700;
     display: inline-block;
     
@@ -497,7 +497,7 @@
 
   .payment-customer { font-weight: 700; }
   .payment-antenna-number,
-  .payment-time { color: #64748b; font-size: 0.65rem; }
+  .payment-time { color: #64748b; font-size: 0.8rem; }
 
   .payment-breakdown {
     display: grid;
@@ -511,8 +511,8 @@
       white-space: nowrap;
     }
 
-    small { color: #64748b; font-size: 0.62rem; }
-    strong { font-size: 0.67rem; }
+    small { color: #64748b; font-size: 0.74rem; }
+    strong { font-size: 0.86rem; }
   }
 }
 
