@@ -127,7 +127,8 @@ describe('CorteClientesComponent', () => {
     expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([9, 3, 4]);
 
     component.abrirEditorOrden();
-    component.moverTorreArrastrando({ previousIndex: 0, currentIndex: 1 });
+    const torreB = component.torresEnEdicion()[1];
+    component.cambiarPosicionTorre(torreB.id, { target: { value: '1' } } as unknown as Event);
 
     expect(component.ordenSectorialesBorrador()).toEqual([4, 9, 3]);
     component.guardarOrden();

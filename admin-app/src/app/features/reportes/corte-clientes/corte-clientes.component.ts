@@ -189,8 +189,17 @@ export class CorteClientesComponent implements OnInit {
     this.reordenarSectoriales(this.sectorialesEnEdicion().map(sectorial => sectorial.id), event.previousIndex, event.currentIndex);
   }
 
-  moverTorreArrastrando(event: Pick<CdkDragDrop<TorreOrdenable[]>, 'previousIndex' | 'currentIndex'>): void {
-    this.reordenarTorres(event.previousIndex, event.currentIndex);
+  cambiarPosicionTorre(torreKey: string, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const torres = this.torresEnEdicion();
+    const indiceActual = torres.findIndex(torre => torre.id === torreKey);
+    const posicion = Number(input.value);
+    if (indiceActual < 0) return;
+    if (!Number.isInteger(posicion) || posicion < 1 || posicion > torres.length) {
+      input.value = String(indiceActual + 1);
+      return;
+    }
+    this.reordenarTorres(indiceActual, posicion - 1);
   }
 
   seleccionarTorre(torreKey: string): void {
@@ -234,15 +243,6 @@ export class CorteClientesComponent implements OnInit {
     const nuevoIndice = indice + (event.key === 'ArrowUp' ? -1 : 1);
     if (indice < 0 || nuevoIndice < 0 || nuevoIndice >= sectoriales.length) return;
     this.reordenarSectoriales(sectoriales, indice, nuevoIndice);
-  }
-
-  manejarTecladoTorre(event: KeyboardEvent, torreKey: string): void {
-    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || this.guardandoOrden()) return;
-    event.preventDefault();
-    const indice = this.torresEnEdicion().findIndex(torre => torre.id === torreKey);
-    const nuevoIndice = indice + (event.key === 'ArrowUp' ? -1 : 1);
-    if (indice < 0 || nuevoIndice < 0 || nuevoIndice >= this.torresEnEdicion().length) return;
-    this.reordenarTorres(indice, nuevoIndice);
   }
 
   guardarOrden(): void {

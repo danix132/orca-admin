@@ -59,23 +59,17 @@
       } @else {
         <div class="cutoff-order-tower">
           <p class="form-label small mb-2">Orden de torres</p>
-          <ol class="cutoff-order-list cutoff-order-tower-list" aria-label="Orden de torres" cdkDropList
-              [cdkDropListData]="torresEnEdicion()" [cdkDropListDisabled]="guardandoOrden()"
-              (cdkDropListDropped)="moverTorreArrastrando($event)">
+          <ol class="cutoff-order-list cutoff-order-tower-list" aria-label="Orden de torres">
             @for (torre of torresEnEdicion(); track torre.id; let index = $index) {
-              <li class="cutoff-order-item cutoff-order-tower-item" cdkDrag [class.is-selected]="torre.id === torreSeleccionada()" [cdkDragDisabled]="guardandoOrden()">
+              <li class="cutoff-order-item cutoff-order-tower-item" [class.is-selected]="torre.id === torreSeleccionada()">
+                <input class="form-control form-control-sm cutoff-order-position" type="number" min="1"
+                  [max]="torresEnEdicion().length" [value]="index + 1" [disabled]="guardandoOrden()"
+                  [attr.aria-label]="'Posición de torre ' + torre.nombre"
+                  (change)="cambiarPosicionTorre(torre.id, $event)" />
                 <button class="cutoff-order-tower-choice" type="button" [disabled]="guardandoOrden()"
                   [class.is-selected]="torre.id === torreSeleccionada()"
                         [attr.aria-pressed]="torre.id === torreSeleccionada()" (click)="seleccionarTorre(torre.id)">
-                  <span class="cutoff-order-index">{{ index + 1 }}</span>
                   <span class="cutoff-order-name">{{ torre.nombre }}</span>
-                </button>
-                <button class="cutoff-order-handle" type="button" cdkDragHandle [disabled]="guardandoOrden()"
-                        [attr.aria-label]="'Arrastrar para reordenar la torre ' + torre.nombre"
-                        [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
-                        title="Arrastrar o usar Alt + flechas para reordenar"
-                        (keydown)="manejarTecladoTorre($event, torre.id)">
-                  <i class="bi bi-grip-vertical" aria-hidden="true"></i>
                 </button>
               </li>
             }
