@@ -29,9 +29,9 @@ interface TorreOrdenable {
 
 const COLUMNS: CorteColumn[] = [
   { key: 'clienteNombre', label: 'Cliente' },
-  { key: 'numeroAntena', label: 'Número' },
   { key: 'telefono', label: 'Teléfono' },
   { key: 'antenaSectorial', label: 'Torre / sectorial' },
+  { key: 'referencia', label: 'Referencia' },
   { key: 'adeudo', label: 'Mensualidad que debe' },
 ];
 
@@ -337,11 +337,11 @@ export class CorteClientesComponent implements OnInit {
           return String(row[column.key] ?? '');
         }));
         excelRow.height = 30;
-        if (row.mesesAtraso === 2 || row.mesesAtraso > 3) {
+        if (row.mesesAtraso >= 2) {
           const color = row.mesesAtraso === 2 ? 'FFFFC000' : 'FFFF0000';
           excelRow.eachCell(cell => {
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
-            if (row.mesesAtraso > 3) cell.font = { color: { argb: 'FFFFFFFF' } };
+            if (row.mesesAtraso >= 3) cell.font = { color: { argb: 'FFFFFFFF' } };
           });
         }
       }
@@ -381,7 +381,7 @@ export class CorteClientesComponent implements OnInit {
   }
 
   private anchoColumna(key: CorteColumnKey): number {
-    if (key === 'clienteNombre' || key === 'antenaSectorial') return 28;
+    if (key === 'clienteNombre' || key === 'antenaSectorial' || key === 'referencia') return 28;
     if (key === 'adeudo') return 20;
     return 16;
   }

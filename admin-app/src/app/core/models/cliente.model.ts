@@ -3,6 +3,7 @@ export interface Cliente {
   nombre: string;
   apellidos: string;
   direccion: string;
+  referencia?: string;
   comunidad: string;
   telefono?: string;
   ineFrenteUrl?: string;
@@ -21,6 +22,7 @@ export interface CrearClienteRequest {
   nombre: string;
   apellidos: string;
   direccion: string;
+  referencia?: string;
   comunidad: string;
   telefono?: string;
   esCliente: boolean;

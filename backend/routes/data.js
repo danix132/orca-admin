@@ -306,6 +306,7 @@ router.get('/reportes/corte-clientes', async (req, res) => {
             COALESCE(a.id, 0) AS torreId,
                 COALESCE(c.city, '') AS comunidad,
                 COALESCE(c.address, '') AS direccion,
+                COALESCE(c.house_reference, '') AS referencia,
                 COALESCE(c.phone, '') AS telefono,
                 CONCAT('C-', cc.id) AS numeroContrato,
                 COALESCE(cc.antenna_no, '') AS numeroAntena,
@@ -964,7 +965,7 @@ router.post('/clientes', async (req, res) => {
     const db = req.app.locals.db;
     const {
       nombre, apellidos, direccion, comunidad, telefono, esCliente, activo,
-      latitud, longitud, fotoCasaUrl, reciboUrl, ineFrenteUrl, ineReversoUrl,
+      referencia, latitud, longitud, fotoCasaUrl, reciboUrl, ineFrenteUrl, ineReversoUrl,
     } = req.body;
     const isCust = esCliente ? 1 : 0;
     const isAct = activo ? 1 : 0;
@@ -973,13 +974,14 @@ router.post('/clientes', async (req, res) => {
     const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
     const [result] = await db.query(
-      `INSERT INTO customers (first_name, last_name, address, city, phone, is_customer, active, status, created, modified, latitude, longitude, photo, bill, ine1, ine2)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO customers (first_name, last_name, address, city, house_reference, phone, is_customer, active, status, created, modified, latitude, longitude, photo, bill, ine1, ine2)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         nombre || '', 
         apellidos || '', 
         direccion || '', 
         comunidad || '', 
+        referencia || '',
         telefono || '', 
         isCust, 
         isAct, 
@@ -1009,6 +1011,7 @@ router.put('/clientes/:id', async (req, res) => {
       apellidos: 'last_name',
       direccion: 'address',
       comunidad: 'city',
+      referencia: 'house_reference',
       telefono: 'phone',
       esCliente: 'is_customer',
       activo: 'active',

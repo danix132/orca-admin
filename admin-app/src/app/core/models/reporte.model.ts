@@ -15,6 +15,7 @@ export interface CorteCliente {
   clienteNombre: string;
   comunidad: string;
   direccion: string;
+  referencia?: string;
   telefono: string;
   numeroContrato: string;
   numeroAntena: string;

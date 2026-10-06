@@ -12,6 +12,7 @@ describe('CorteClientesComponent', () => {
       comunidad: 'La comunidad',
       direccion: 'Calle 1',
       telefono: '6620000000',
+      referencia: 'Casa azul junto a la tienda',
       numeroContrato: 'C-18',
       numeroAntena: '18.4',
       sectorialId: 8,
@@ -29,6 +30,7 @@ describe('CorteClientesComponent', () => {
       comunidad: 'La comunidad',
       direccion: 'Calle 2',
       telefono: '6620000001',
+      referencia: 'Frente al parque',
       numeroContrato: 'C-19',
       numeroAntena: '19.4',
       sectorialId: 3,
@@ -57,15 +59,17 @@ describe('CorteClientesComponent', () => {
     expect(worksheet!.getRow(4).values).toEqual([
       undefined,
       'Cliente',
-      'Número',
       'Teléfono',
       'Torre / sectorial',
+      'Referencia',
       'Mensualidad que debe',
     ]);
     expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente anterior');
     expect(worksheet!.getRow(6).getCell(1).value).toBeNull();
+    expect(worksheet!.getRow(5).getCell(4).value).toBe('Frente al parque');
     expect(worksheet!.getRow(5).getCell(5).value).toBe('$900.00\nsep, oct, nov');
     expect(worksheet!.getRow(7).getCell(1).value).toBe('Cliente de prueba');
+    expect(worksheet!.getRow(7).getCell(4).value).toBe('Casa azul junto a la tienda');
     expect(worksheet!.getRow(7).getCell(5).value).toBe('$900.00\nsep, oct, nov');
   });
 
@@ -107,11 +111,13 @@ describe('CorteClientesComponent', () => {
     if (orangeFill.type === 'pattern') expect(orangeFill.fgColor?.argb).toBe('FFFFC000');
     expect(worksheet!.getRow(6).getCell(1).value).toBe('Cliente 3');
     const threeMonthFill = worksheet!.getRow(6).getCell(1).fill;
-    expect(threeMonthFill).toBeUndefined();
+    expect(threeMonthFill.type).toBe('pattern');
+    if (threeMonthFill.type === 'pattern') expect(threeMonthFill.fgColor?.argb).toBe('FFFF0000');
     expect(worksheet!.getRow(7).getCell(1).value).toBe('Cliente 4');
     const redFill = worksheet!.getRow(7).getCell(1).fill;
     expect(redFill.type).toBe('pattern');
     if (redFill.type === 'pattern') expect(redFill.fgColor?.argb).toBe('FFFF0000');
+    expect(worksheet!.getRow(6).getCell(1).font.color?.argb).toBe('FFFFFFFF');
     expect(worksheet!.getRow(7).getCell(1).font.color?.argb).toBe('FFFFFFFF');
     expect(worksheet!.rowCount).toBe(7);
   });

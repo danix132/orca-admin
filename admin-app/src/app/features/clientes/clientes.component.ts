@@ -76,6 +76,7 @@ export class ClientesComponent implements OnInit {
     nombre: ['', Validators.required],
     apellidos: ['', Validators.required],
     direccion: ['', Validators.required],
+    referencia: [''],
     comunidad: ['', Validators.required],
     telefono: [''],
     activo: [true],

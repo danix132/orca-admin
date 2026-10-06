@@ -37,7 +37,19 @@ async function initDatabase() {
   const conn = await pool.getConnection();
   await conn.ping();
   conn.release();
+  await ensureHouseReferenceColumn(pool);
   return pool;
 }
 
-module.exports = { initDatabase };
+async function ensureHouseReferenceColumn(db) {
+  const [columns] = await db.query("SHOW COLUMNS FROM customers LIKE 'house_reference'");
+  if (columns.length > 0) return;
+
+  try {
+    await db.query('ALTER TABLE customers ADD COLUMN house_reference TEXT NULL');
+  } catch (error) {
+    if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+  }
+}
+
+module.exports = { initDatabase, ensureHouseReferenceColumn };

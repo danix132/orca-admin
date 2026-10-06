@@ -191,6 +191,7 @@ test('cutoff report returns active overdue contracts with customer and debt deta
         torreId: '2',
         comunidad: 'La comunidad',
         direccion: 'Calle 1',
+        referencia: 'Casa azul junto a la tienda',
         telefono: '6620000000',
         numeroContrato: 'C-18',
         numeroAntena: '18.4',
@@ -212,6 +213,7 @@ test('cutoff report returns active overdue contracts with customer and debt deta
   assert.match(querySql, /cc\.status = 1 AND cc\.active = 'A' AND c\.status = 1/);
   assert.match(querySql, /WHERE overdue_contracts\.mesesAtraso > 0/);
   assert.match(querySql, /overdue_contracts\.mesesAtraso \* overdue_contracts\.mensualidad/);
+  assert.match(querySql, /COALESCE\(c\.house_reference, ''\) AS referencia/);
   assert.match(querySql, /AS primerMesPendiente/);
   assert.match(querySql, /INTERVAL 1 MONTH/);
   assert.equal(res.body.data[0].contratoId, 18);
@@ -222,6 +224,40 @@ test('cutoff report returns active overdue contracts with customer and debt deta
   assert.deepEqual(res.body.data[0].mesesPendientes, ['sep', 'oct', 'nov']);
   assert.equal(res.body.data[0].adeudo, 900);
   assert.equal(res.body.data[0].comunidad, 'La comunidad');
+  assert.equal(res.body.data[0].referencia, 'Casa azul junto a la tienda');
+});
+
+test('client creation persists the house reference', async () => {
+  let querySql;
+  let queryParams;
+  const db = { async query(sql, params) { querySql = sql; queryParams = params; return [{ insertId: 42 }, []]; } };
+  const res = response();
+
+  await postHandlers.get('/clientes')(
+    request({}, db, { nombre: 'Ana', apellidos: 'Prueba', referencia: 'Casa azul junto a la tienda' }),
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(querySql, /house_reference/);
+  assert.ok(queryParams.includes('Casa azul junto a la tienda'));
+  assert.equal(res.body.id, 42);
+});
+
+test('client updates can change the house reference', async () => {
+  let querySql;
+  let queryParams;
+  const db = { async query(sql, params) { querySql = sql; queryParams = params; return [{ affectedRows: 1 }, []]; } };
+  const res = response();
+
+  await putHandlers.get('/clientes/:id')(
+    request({}, db, { referencia: 'Casa verde frente al parque' }),
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(querySql, /house_reference = \?/);
+  assert.equal(queryParams[0], 'Casa verde frente al parque');
 });
 
 test('cutoff report labels pending months with years when the sequence crosses December', async () => {

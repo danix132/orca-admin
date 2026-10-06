@@ -166,6 +166,11 @@
                [class.is-invalid]="hasError('direccion','required')" aria-required="true" />
         <div class="invalid-feedback">Campo requerido.</div>
       </div>
+      <div class="col-md-12">
+        <label class="form-label fw-semibold" for="cliente-referencia">Referencia de la casa</label>
+        <textarea id="cliente-referencia" class="form-control" rows="2" formControlName="referencia"
+                  placeholder="Ej. casa azul junto a la tienda"></textarea>
+      </div>
       <div class="col-md-6">
         <label class="form-label fw-semibold" for="cliente-comunidad">Comunidad <span class="text-danger">*</span></label>
         <input id="cliente-comunidad" type="text" class="form-control" formControlName="comunidad"

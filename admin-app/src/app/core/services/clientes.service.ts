@@ -32,6 +32,7 @@ function mapCustomerFromSQL(raw: any): Cliente {
     apellidos: raw.last_name || '',
     telefono: raw.phone,
     direccion: raw.address || '',
+    referencia: raw.house_reference || '',
     comunidad: raw.city || '',
     latitud: raw.latitude !== null && raw.latitude !== undefined && raw.latitude !== '' ? Number(raw.latitude) : undefined,
     longitud: raw.longitude !== null && raw.longitude !== undefined && raw.longitude !== '' ? Number(raw.longitude) : undefined,
