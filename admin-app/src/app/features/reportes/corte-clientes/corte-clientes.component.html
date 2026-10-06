@@ -54,31 +54,41 @@
   <app-modal [visible]="editorOrdenAbierto()" title="Orden de torre / sectorial" width="700px" (closed)="cerrarEditorOrden()">
     <div class="cutoff-order-dialog">
       <p class="text-muted small mb-3">Este orden se comparte con todos los equipos y se aplica a la lista y al Excel.</p>
-      @if (sectorialesEnEdicion().length === 0) {
+      @if (sectorialesOrdenadas().length === 0) {
         <p class="text-muted small mb-0">No hay sectoriales para ordenar.</p>
       } @else {
-        <ol class="cutoff-order-list" aria-label="Orden de torre y sectorial" cdkDropList
-            [cdkDropListData]="sectorialesEnEdicion()" [cdkDropListDisabled]="guardandoOrden()"
-            (cdkDropListDropped)="moverSectorialArrastrando($event)">
-          @for (sectorial of sectorialesEnEdicion(); track sectorial.id; let index = $index) {
-            <li class="cutoff-order-item" cdkDrag [cdkDragData]="sectorial" [cdkDragDisabled]="guardandoOrden()">
-              <span class="cutoff-order-index">{{ index + 1 }}</span>
-              <span class="cutoff-order-name">{{ sectorial.nombre }}</span>
-              <button class="cutoff-order-handle" type="button" cdkDragHandle [disabled]="guardandoOrden()"
-                      [attr.aria-label]="'Arrastrar para reordenar ' + sectorial.nombre"
-                      [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
-                      title="Arrastrar o usar Alt + flechas para reordenar"
-                      (keydown)="manejarTecladoOrden($event, sectorial.id)">
-                <i class="bi bi-grip-vertical" aria-hidden="true"></i>
-              </button>
-            </li>
-          }
-        </ol>
+        <div class="cutoff-order-tower">
+          <label class="form-label small" for="corte-orden-torre">Primero selecciona una torre</label>
+          <select id="corte-orden-torre" class="form-select form-select-sm" [ngModel]="torreSeleccionada()" (ngModelChange)="seleccionarTorre($event)">
+            @for (torre of torresEnEdicion(); track torre) { <option [value]="torre">{{ torre }}</option> }
+          </select>
+        </div>
+        @if (sectorialesEnEdicion().length === 0) {
+          <p class="text-muted small mb-0">Esta torre no tiene sectoriales para ordenar.</p>
+        } @else {
+          <ol class="cutoff-order-list" [attr.aria-label]="'Sectoriales de ' + torreSeleccionada()" cdkDropList
+              [cdkDropListData]="sectorialesEnEdicion()" [cdkDropListDisabled]="guardandoOrden()"
+              (cdkDropListDropped)="moverSectorialArrastrando($event)">
+            @for (sectorial of sectorialesEnEdicion(); track sectorial.id; let index = $index) {
+              <li class="cutoff-order-item" cdkDrag [cdkDragData]="sectorial" [cdkDragDisabled]="guardandoOrden()">
+                <span class="cutoff-order-index">{{ index + 1 }}</span>
+                <span class="cutoff-order-name">{{ sectorial.nombre }}</span>
+                <button class="cutoff-order-handle" type="button" cdkDragHandle [disabled]="guardandoOrden()"
+                        [attr.aria-label]="'Arrastrar para reordenar ' + sectorial.nombre"
+                        [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
+                        title="Arrastrar o usar Alt + flechas para reordenar"
+                        (keydown)="manejarTecladoOrden($event, sectorial.id)">
+                  <i class="bi bi-grip-vertical" aria-hidden="true"></i>
+                </button>
+              </li>
+            }
+          </ol>
+        }
       }
       @if (errorOrden()) { <p class="text-danger small mb-2" role="alert">{{ errorOrden() }}</p> }
       <div class="cutoff-order-footer">
         <button class="btn btn-outline-secondary" type="button" (click)="cerrarEditorOrden()" [disabled]="guardandoOrden()">Cancelar</button>
-        <button class="btn btn-primary" type="button" (click)="guardarOrden()" [disabled]="guardandoOrden() || sectorialesEnEdicion().length === 0">
+        <button class="btn btn-primary" type="button" (click)="guardarOrden()" [disabled]="guardandoOrden() || sectorialesOrdenadas().length === 0">
           <i class="bi bi-save me-1" aria-hidden="true"></i>{{ guardandoOrden() ? 'Guardando...' : 'Guardar orden' }}
         </button>
       </div>

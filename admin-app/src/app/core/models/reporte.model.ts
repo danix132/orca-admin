@@ -20,6 +20,7 @@ export interface CorteCliente {
   numeroAntena: string;
   sectorialId: number;
   torreNombre: string;
+  sectorialNombre?: string;
   antenaSectorial: string;
   servicio: string;
   mensualidad: number;
