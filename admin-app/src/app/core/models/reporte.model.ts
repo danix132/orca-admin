@@ -19,10 +19,12 @@ export interface CorteCliente {
   numeroContrato: string;
   numeroAntena: string;
   sectorialId: number;
+  torreNombre: string;
   antenaSectorial: string;
   servicio: string;
   mensualidad: number;
   mesesAtraso: number;
+  mesesPendientes: string[];
   adeudo: number;
 }
 

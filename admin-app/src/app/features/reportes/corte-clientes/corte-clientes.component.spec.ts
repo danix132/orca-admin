@@ -14,10 +14,12 @@ describe('CorteClientesComponent', () => {
       numeroContrato: 'C-18',
       numeroAntena: '18.4',
       sectorialId: 8,
+      torreNombre: 'Antena',
       antenaSectorial: 'Antena - Sectorial',
       servicio: 'Servicio 300',
       mensualidad: 300,
       mesesAtraso: 3,
+      mesesPendientes: ['sep', 'oct', 'nov'],
       adeudo: 900,
     }, {
       contratoId: 19,
@@ -29,10 +31,12 @@ describe('CorteClientesComponent', () => {
       numeroContrato: 'C-19',
       numeroAntena: '19.4',
       sectorialId: 3,
+      torreNombre: 'Torre anterior',
       antenaSectorial: 'Torre anterior - Sectorial',
       servicio: 'Servicio 300',
       mensualidad: 300,
       mesesAtraso: 3,
+      mesesPendientes: ['sep', 'oct', 'nov'],
       adeudo: 900,
     }]);
     component.ordenSectoriales.set([3, 8]);
@@ -58,15 +62,17 @@ describe('CorteClientesComponent', () => {
       'Mensualidad que debe',
     ]);
     expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente anterior');
-    expect(worksheet!.getRow(6).getCell(1).value).toBe('Cliente de prueba');
-    expect(worksheet!.getRow(5).getCell(5).value).toBe(900);
+    expect(worksheet!.getRow(6).getCell(1).value).toBeNull();
+    expect(worksheet!.getRow(5).getCell(5).value).toBe('$900.00\nsep, oct, nov');
+    expect(worksheet!.getRow(7).getCell(1).value).toBe('Cliente de prueba');
+    expect(worksheet!.getRow(7).getCell(5).value).toBe('$900.00\nsep, oct, nov');
   });
 
   it('keeps newly encountered sectorials after the saved order', () => {
     const component = new CorteClientesComponent({} as unknown as ReportesService);
     component.data.set([
-      { contratoId: 1, clienteId: 1, clienteNombre: 'A', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 9, antenaSectorial: 'Sectorial nueva', servicio: '', mensualidad: 0, mesesAtraso: 1, adeudo: 0 },
-      { contratoId: 2, clienteId: 2, clienteNombre: 'B', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 3, antenaSectorial: 'Sectorial guardada', servicio: '', mensualidad: 0, mesesAtraso: 1, adeudo: 0 },
+      { contratoId: 1, clienteId: 1, clienteNombre: 'A', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 9, torreNombre: '', antenaSectorial: 'Sectorial nueva', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
+      { contratoId: 2, clienteId: 2, clienteNombre: 'B', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 3, torreNombre: '', antenaSectorial: 'Sectorial guardada', servicio: '', mensualidad: 0, mesesAtraso: 1, mesesPendientes: ['oct'], adeudo: 0 },
     ]);
     component.ordenSectoriales.set([3]);
     component.ordenSectorialesBorrador.set([3]);
@@ -101,10 +107,12 @@ describe('CorteClientesComponent', () => {
       numeroContrato: `C-${index + 1}`,
       numeroAntena: '',
       sectorialId: 1,
+      torreNombre: 'Torre - Sectorial',
       antenaSectorial: 'Torre - Sectorial',
       servicio: '',
       mensualidad: 0,
       mesesAtraso: 1,
+      mesesPendientes: ['oct'],
       adeudo: 0,
     })));
 

@@ -202,7 +202,8 @@ export class CorteClientesComponent implements OnInit {
   mostrarValor(row: CorteCliente, key: CorteColumnKey): string {
     const value = row[key];
     if (key === 'adeudo') {
-      return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value) || 0);
+      const adeudo = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value) || 0);
+      return `${adeudo}\n${row.mesesPendientes.join(', ')}`;
     }
     if (key === 'mesesAtraso') {
       return `${value} ${value === 1 ? 'mes' : 'meses'}`;
@@ -227,7 +228,25 @@ export class CorteClientesComponent implements OnInit {
     const header = worksheet.addRow(columns.map(column => column.label));
     header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
-    worksheet.addRows(this.filasFiltradas().map(row => columns.map(column => row[column.key])));
+    const filasPorTorre = new Map<string, CorteCliente[]>();
+    for (const row of this.filasFiltradas()) {
+      const torre = row.torreNombre.trim() || 'Sin torre';
+      const filas = filasPorTorre.get(torre) ?? [];
+      filas.push(row);
+      filasPorTorre.set(torre, filas);
+    }
+    for (const [indice, filas] of [...filasPorTorre.values()].entries()) {
+      if (indice > 0) worksheet.addRow(Array(columns.length).fill(null));
+      for (const row of filas) {
+        const excelRow = worksheet.addRow(columns.map(column => {
+          if (column.key === 'adeudo') {
+            return `${this.formatearMoneda(row.adeudo)}\n${row.mesesPendientes.join(', ')}`;
+          }
+          return String(row[column.key] ?? '');
+        }));
+        excelRow.height = 30;
+      }
+    }
 
     for (let row = 1; row <= 3; row++) {
       if (columns.length > 1) worksheet.mergeCells(row, 1, row, columns.length);
@@ -238,12 +257,12 @@ export class CorteClientesComponent implements OnInit {
     if (this.filasFiltradas().length > 0) {
       worksheet.autoFilter = {
         from: worksheet.getCell(4, 1).address,
-        to: worksheet.getCell(4 + this.filasFiltradas().length, columns.length).address,
+        to: worksheet.getCell(worksheet.rowCount, columns.length).address,
       };
     }
     columns.forEach((column, index) => {
       if (column.key === 'adeudo') {
-        worksheet.getColumn(index + 1).numFmt = '$#,##0.00';
+        worksheet.getColumn(index + 1).alignment = { vertical: 'top', wrapText: true };
       }
     });
     worksheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };

@@ -188,9 +188,11 @@ test('cutoff report returns active overdue contracts with customer and debt deta
         telefono: '6620000000',
         numeroContrato: 'C-18',
         numeroAntena: '18.4',
+        torreNombre: 'Antena',
         antenaSectorial: 'Antena - Sectorial',
         servicio: 'Servicio 300',
         mensualidad: '300',
+        primerMesPendiente: '2026-09-01',
         mesesAtraso: '3',
         adeudo: '900',
       }], []];
@@ -204,11 +206,34 @@ test('cutoff report returns active overdue contracts with customer and debt deta
   assert.match(querySql, /cc\.status = 1 AND cc\.active = 'A' AND c\.status = 1/);
   assert.match(querySql, /WHERE overdue_contracts\.mesesAtraso > 0/);
   assert.match(querySql, /overdue_contracts\.mesesAtraso \* overdue_contracts\.mensualidad/);
+  assert.match(querySql, /AS primerMesPendiente/);
+  assert.match(querySql, /INTERVAL 1 MONTH/);
   assert.equal(res.body.data[0].contratoId, 18);
   assert.equal(res.body.data[0].mesesAtraso, 3);
   assert.equal(res.body.data[0].sectorialId, 7);
+  assert.equal(res.body.data[0].torreNombre, 'Antena');
+  assert.deepEqual(res.body.data[0].mesesPendientes, ['sep', 'oct', 'nov']);
   assert.equal(res.body.data[0].adeudo, 900);
   assert.equal(res.body.data[0].comunidad, 'La comunidad');
+});
+
+test('cutoff report labels pending months with years when the sequence crosses December', async () => {
+  const db = {
+    async query() {
+      return [[{
+        contratoId: '19',
+        clienteId: '5',
+        torreNombre: 'Torre',
+        primerMesPendiente: '2025-12-01',
+        mesesAtraso: '3',
+      }], []];
+    },
+  };
+  const res = response();
+
+  await handlers.get('/reportes/corte-clientes')(request({}, db), res);
+
+  assert.deepEqual(res.body.data[0].mesesPendientes, ['dic 2025', 'ene 2026', 'feb 2026']);
 });
 
 test('cutoff order returns the shared sectorial sequence from MySQL', async () => {

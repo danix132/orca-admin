@@ -32,6 +32,11 @@
   min-width: 180px;
 }
 
+.cutoff-table td:nth-child(5) {
+  min-width: 170px;
+  white-space: pre-line;
+}
+
 .cutoff-order-list {
   display: grid;
   gap: 2px;

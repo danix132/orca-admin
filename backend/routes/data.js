@@ -224,6 +224,26 @@ router.get('/reportes/pagos-clientes', async (req, res) => {
   }
 });
 
+const MESES_ABREVIADOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+function generarMesesPendientes(primerMesPendiente, cantidad) {
+  const coincidencia = String(primerMesPendiente || '').match(/^(\d{4})-(\d{2})/);
+  const total = Number(cantidad);
+  if (!coincidencia || !Number.isInteger(total) || total <= 0) return [];
+
+  const anioInicial = Number(coincidencia[1]);
+  const mesInicial = Number(coincidencia[2]);
+  if (mesInicial < 1 || mesInicial > 12) return [];
+  const cruzaAnio = mesInicial - 1 + total > 12;
+
+  return Array.from({ length: total }, (_, indice) => {
+    const mesAbsoluto = mesInicial - 1 + indice;
+    const mes = MESES_ABREVIADOS[mesAbsoluto % 12];
+    const anio = anioInicial + Math.floor(mesAbsoluto / 12);
+    return cruzaAnio ? `${mes} ${anio}` : mes;
+  });
+}
+
 router.get('/reportes/corte-clientes', async (req, res) => {
   try {
     const db = req.app.locals.db;
@@ -245,6 +265,14 @@ router.get('/reportes/corte-clientes', async (req, res) => {
             COALESCE(ans.name, '') AS sectorialNombre,
                 COALESCE(s.name, '') AS servicio,
                 COALESCE(s.price, 0) AS mensualidad,
+                DATE_FORMAT(
+                  COALESCE(
+                    DATE_ADD(latest.ultimo_mes_pagado, INTERVAL 1 MONTH),
+                    DATE_FORMAT(cc.date_initial, '%Y-%m-01'),
+                    CURDATE()
+                  ),
+                  '%Y-%m-01'
+                ) AS primerMesPendiente,
                 TIMESTAMPDIFF(MONTH,
                   COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
                   CURDATE()) AS mesesAtraso
@@ -266,15 +294,19 @@ router.get('/reportes/corte-clientes', async (req, res) => {
        ORDER BY overdue_contracts.comunidad, overdue_contracts.clienteNombre, overdue_contracts.contratoId`
     );
     res.json({
-      data: rows.map(row => ({
-        ...row,
-        contratoId: Number(row.contratoId),
-        clienteId: Number(row.clienteId),
-        sectorialId: Number(row.sectorialId || 0),
-        mesesAtraso: Number(row.mesesAtraso),
-        mensualidad: Number(row.mensualidad || 0),
-        adeudo: Number(row.adeudo || 0),
-      })),
+      data: rows.map(row => {
+        const mesesAtraso = Number(row.mesesAtraso);
+        return {
+          ...row,
+          contratoId: Number(row.contratoId),
+          clienteId: Number(row.clienteId),
+          sectorialId: Number(row.sectorialId || 0),
+          mesesAtraso,
+          mesesPendientes: generarMesesPendientes(row.primerMesPendiente, mesesAtraso),
+          mensualidad: Number(row.mensualidad || 0),
+          adeudo: Number(row.adeudo || 0),
+        };
+      }),
     });
   } catch (err) {
     console.error('Error building customer cutoff report:', err);
