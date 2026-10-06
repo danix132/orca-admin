@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit, OnDestroy, Input, Output, EventEmitter, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnChanges, OnDestroy, SimpleChanges, Input, Output, EventEmitter, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as L from 'leaflet';
 import { MapService } from '../../services/map.service';
@@ -32,7 +32,7 @@ import { MapService } from '../../services/map.service';
     `
   ]
 })
-export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
+export class MapPickerComponent implements OnInit, AfterViewInit, OnChanges, OnDestroy {
   @Input() latitude: number | null = null;
   @Input() longitude: number | null = null;
   @Input() readonly = false;
@@ -105,6 +105,23 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnDestroy {
     };
     tryInit([1,2,3,4,5], [50,100,200,400,800]);
     // initialization handled in tryInit
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!this.map || (!changes['latitude'] && !changes['longitude'])) return;
+
+    if (this.latitude === null || this.longitude === null) {
+      this.marker?.remove();
+      this.marker = undefined;
+      this.selectedLat = null;
+      this.selectedLng = null;
+      return;
+    }
+    // Ignora el eco de un clic o arrastre que ya movió el marcador
+    if (this.latitude === this.selectedLat && this.longitude === this.selectedLng) return;
+
+    this.addOrUpdateMarker(this.latitude, this.longitude);
+    this.map.setView([this.latitude, this.longitude], Math.max(this.map.getZoom(), 16));
   }
 
   ngOnDestroy(): void {

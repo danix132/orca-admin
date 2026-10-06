@@ -1,9 +1,12 @@
-import { Component, signal, ViewChild } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { HeaderComponent } from '../header/header.component';
 import { ToastContainerComponent } from '../../shared/components/toast-container/toast-container.component';
 import { CommonModule } from '@angular/common';
+import { readStoredJson, writeStoredJson } from '../../core/services/storage.util';
+
+const SIDEBAR_HIDDEN_KEY = 'sidebar_hidden';
 
 @Component({
   selector: 'app-admin-layout',
@@ -13,8 +16,8 @@ import { CommonModule } from '@angular/common';
   styleUrl: './admin-layout.component.scss',
 })
 export class AdminLayoutComponent {
-  @ViewChild(SidebarComponent) sidebar: any;
   readonly mobileMenuOpen = signal(false);
+  readonly sidebarHidden = signal(readStoredJson<boolean>(SIDEBAR_HIDDEN_KEY, false));
 
   toggleMobileMenu(): void {
     this.mobileMenuOpen.update(open => !open);
@@ -25,12 +28,7 @@ export class AdminLayoutComponent {
   }
 
   toggleSidebar(): void {
-    if (this.sidebar) {
-      this.sidebar.toggleSidebar();
-    }
-  }
-
-  get isCollapsed(): boolean {
-    return this.sidebar?.isCollapsed?.() ?? true;
+    this.sidebarHidden.update(hidden => !hidden);
+    writeStoredJson(SIDEBAR_HIDDEN_KEY, this.sidebarHidden());
   }
 }

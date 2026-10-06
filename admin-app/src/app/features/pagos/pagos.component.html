@@ -133,7 +133,7 @@
                 <td><span class="badge bg-info text-dark">{{ p.formaPago }}</span></td>
                 <td>
                   <span class="payment-date">{{ p.fechaPago | date:'dd/MM/yyyy' }}</span>
-                  <span class="payment-time">{{ p.fechaPago | date:'hh:mm:ss a':'':'es-MX' }}</span>
+                  <span class="payment-time">{{ tieneHora(p) ? (p.fechaPago | date:'hh:mm:ss a':'':'es-MX') : 'Sin hora' }}</span>
                 </td>
                 <td>
                   <app-action-dropdown [actions]="dropdownActions" (actionClick)="onAction($event, p)"></app-action-dropdown>
@@ -158,15 +158,45 @@
   <form [formGroup]="form" (ngSubmit)="save()">
     <div class="row g-3">
       <div class="col-md-12">
-        <label class="form-label fw-semibold" for="contrato-select">Seleccione contrato <span class="text-danger">*</span></label>
-        <select id="contrato-select" class="form-select" formControlName="contratoId"
-          [class.is-invalid]="hasError('contratoId','min')" aria-required="true">
-          <option [value]="0">-- Seleccione --</option>
-          @for (c of contratos(); track c.id) {
-            <option [value]="c.id">{{ c.clienteNombre }} - {{ c.servicioNombre }} ({{ c.numeroContrato }})</option>
+        <label class="form-label fw-semibold" for="contrato-buscar">Contrato <span class="text-danger">*</span></label>
+        @if (contratoSeleccionado(); as c) {
+          <div class="contract-card">
+            <div class="contract-card__info">
+              <strong>{{ c.clienteNombre }}</strong>
+              <small>{{ c.servicioNombre }} · {{ c.numeroContrato }}{{ c.antenaSectorial ? ' · ' + c.antenaSectorial : '' }}</small>
+            </div>
+            <div class="contract-card__price">
+              <small>Mensualidad</small>
+              <strong>${{ c.precio | number:'1.2-2' }}</strong>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cambiarContrato()">Cambiar</button>
+          </div>
+        } @else {
+          <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input id="contrato-buscar" type="text" class="form-control" autocomplete="off"
+                   placeholder="Buscar por cliente, servicio o número de contrato"
+                   [value]="contratoBusqueda()" (input)="contratoBusqueda.set($any($event.target).value)" />
+          </div>
+          <ul class="contract-list">
+            @for (c of contratosFiltrados(); track c.id) {
+              <li>
+                <button type="button" class="contract-option" (click)="seleccionarContrato(c)">
+                  <span class="contract-option__info">
+                    <strong>{{ c.clienteNombre }}</strong>
+                    <small>{{ c.servicioNombre }} · {{ c.numeroContrato }}</small>
+                  </span>
+                  <span class="contract-option__price">${{ c.precio | number:'1.2-2' }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="contract-empty">No se encontraron contratos activos.</li>
+            }
+          </ul>
+          @if (hasError('contratoId','min')) {
+            <div class="text-danger small mt-1">Selecciona un contrato.</div>
           }
-        </select>
-        <div class="invalid-feedback">El contrato es requerido.</div>
+        }
         @if (ultimoPagoInfo()) {
           <div class="alert alert-info mt-2 mb-0 py-2 px-3 d-flex align-items-center info-sm">
             <i class="bi bi-info-circle me-2"></i>

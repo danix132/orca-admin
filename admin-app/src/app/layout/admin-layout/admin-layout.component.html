@@ -1,4 +1,4 @@
-<div class="admin-layout" [class.admin-layout--menu-open]="mobileMenuOpen()">
+<div class="admin-layout" [class.admin-layout--menu-open]="mobileMenuOpen()" [class.admin-layout--sidebar-hidden]="sidebarHidden()">
   <button
     type="button"
     class="mobile-menu-toggle"
@@ -13,7 +13,7 @@
     <button type="button" class="mobile-menu-backdrop" aria-label="Cerrar menú" (click)="closeMobileMenu()"></button>
   }
   <div class="admin-layout__main">
-    <app-header></app-header>
+    <app-header [sidebarHidden]="sidebarHidden()" (menuToggle)="toggleSidebar()"></app-header>
     <main class="admin-layout__content">
       <router-outlet (activate)="closeMobileMenu()"></router-outlet>
     </main>

@@ -1,5 +1,10 @@
 <header class="header">
   <div class="header__left">
+    <button type="button" class="header__menu-btn" (click)="menuToggle.emit()"
+            [attr.aria-label]="sidebarHidden ? 'Mostrar menú' : 'Ocultar menú'"
+            [title]="sidebarHidden ? 'Mostrar menú' : 'Ocultar menú'">
+      <i class="bi" [class.bi-layout-sidebar-inset]="!sidebarHidden" [class.bi-layout-sidebar]="sidebarHidden"></i>
+    </button>
     <span class="header__brand">Orca Comunicaciones</span>
   </div>
   <div class="header__right">

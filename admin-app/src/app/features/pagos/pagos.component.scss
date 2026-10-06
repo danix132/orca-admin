@@ -519,6 +519,29 @@
 /* small info alert font size moved from inline style */
 .info-sm { font-size: 0.875rem; }
 
+/* Selector de contrato */
+.contract-card, .contract-option {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  strong { display: block; color: #0f172a; font-size: 0.9rem; }
+  small { display: block; color: #64748b; font-size: 0.75rem; }
+}
+.contract-card {
+  padding: 10px 14px; border: 2px solid #a7f3d0; border-radius: 10px; background: #f0fdf4;
+  &__info { flex: 1; min-width: 0; }
+  &__price { text-align: right; strong { color: #059669; font-size: 1.1rem; } }
+}
+.contract-list {
+  list-style: none; margin: 6px 0 0; padding: 4px; max-height: 210px; overflow-y: auto;
+  border: 1px solid #e2e8f0; border-radius: 10px;
+}
+.contract-option {
+  padding: 8px 10px; border: 0; border-radius: 8px; background: none; text-align: left;
+  &:hover { background: #eff6ff; }
+  &__info { flex: 1; min-width: 0; }
+  &__price { font-weight: 700; color: #059669; font-size: 0.85rem; }
+}
+.contract-empty { padding: 12px; text-align: center; color: #94a3b8; font-size: 0.85rem; }
+
 /* Modal Form Styles */
 .form-label {
   font-weight: 700;

@@ -19,6 +19,20 @@
   }
 }
 
+/* Sidebar ocultable en escritorio */
+@media (min-width: 993px) {
+  app-sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    overflow: hidden;
+    transition: width .22s ease;
+  }
+
+  .admin-layout--sidebar-hidden app-sidebar {
+    width: 0;
+  }
+}
+
 /* Botón toggle móvil - oculto en desktop */
 .mobile-menu-toggle {
   display: none;

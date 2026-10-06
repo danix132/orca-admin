@@ -268,13 +268,19 @@
 
       <!-- Coordenadas Manuales -->
       <div class="col-12">
-        <label class="form-label fw-semibold">Coordenadas (Latitud, Longitud)</label>
-        <input type="text" 
-               class="form-control" 
-               [value]="getCoordinatesString()"
+        <label class="form-label fw-semibold" for="cliente-coordenadas">Coordenadas (Latitud, Longitud)</label>
+        <input id="cliente-coordenadas" type="text"
+               class="form-control"
+               [class.is-invalid]="coordenadasInvalidas()"
+               [value]="coordenadasTexto()"
                (input)="onCoordinatesChange($event)"
-               placeholder="Ej: 26.071550520419915, -108.7742238567182 o 26°04'31.1&quot;N 108°46'08.8&quot;W" />
-        <small class="text-muted">Formatos soportados: Decimal (lat, lng) o DMS (26°04'31.1"N 108°46'08.8"W)</small>
+               autocomplete="off"
+               placeholder="Pega aquí las coordenadas de Google Maps" />
+        @if (coordenadasInvalidas()) {
+          <div class="invalid-feedback d-block">No se reconocen las coordenadas. Copia el texto tal como lo da Google Maps.</div>
+        } @else {
+          <small class="text-muted">Acepta decimal (26.0715, -108.7742), grados (26°04'31.1"N 108°46'08.8"W) o un enlace de Google Maps.</small>
+        }
       </div>
     </div>
     <div class="d-flex gap-2 justify-content-end mt-4">

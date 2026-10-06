@@ -39,6 +39,28 @@
     gap: 16px;
   }
 
+  /* Menu toggle (desktop) */
+  &__menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1.5px solid rgba(226, 232, 240, 0.9);
+    border-radius: 10px;
+    background: #fff;
+    color: #334155;
+    font-size: 1.2rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover {
+      color: #2563eb;
+      border-color: rgba(37, 99, 235, 0.35);
+      background: rgba(37, 99, 235, 0.06);
+    }
+  }
+
   &__brand {
     font-size: 1.25rem;
     font-weight: 800;
@@ -177,6 +199,10 @@
 @media (max-width: 992px) {
   .header {
     padding-left: 72px;
+  }
+
+  .header__menu-btn {
+    display: none;
   }
 }
 

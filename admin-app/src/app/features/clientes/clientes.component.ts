@@ -21,6 +21,7 @@ import { MapPickerComponent } from '../../shared/components/map-picker/map-picke
 import { uploadFileToFirebaseStorage } from '../../core/services/firebase-storage.util';
 import { DropdownAction } from '../../shared/components/action-dropdown/action-dropdown.component';
 import { DashboardService } from '../../core/services/dashboard.service';
+import { parseCoordinates } from '../../shared/utils/coordinates.util';
 
 @Component({
   selector: 'app-clientes',
@@ -101,6 +102,8 @@ export class ClientesComponent implements OnInit {
   // Coordenadas del mapa
   selectedLat = signal<number | null>(null);
   selectedLng = signal<number | null>(null);
+  coordenadasTexto = signal('');
+  coordenadasInvalidas = signal(false);
 
   constructor(
     private readonly clientesService: ClientesService,
@@ -214,6 +217,7 @@ export class ClientesComponent implements OnInit {
     // Cargar coordenadas
     if (c.latitud) this.selectedLat.set(c.latitud);
     if (c.longitud) this.selectedLng.set(c.longitud);
+    if (c.latitud && c.longitud) this.coordenadasTexto.set(`${c.latitud}, ${c.longitud}`);
     this.showModal.set(true);
   }
 
@@ -376,72 +380,26 @@ export class ClientesComponent implements OnInit {
   onLocationChange(location: { lat: number; lng: number }): void {
     this.selectedLat.set(location.lat);
     this.selectedLng.set(location.lng);
-  }
-
-  getCoordinatesString(): string {
-    const lat = this.selectedLat();
-    const lng = this.selectedLng();
-    if (lat !== null && lng !== null) {
-      return `${lat}, ${lng}`;
-    }
-    return '';
-  }
-
-  private parseDMSToDecimal(dms: string): number | null {
-    // Parsear formato: 26°04'31.1"N o 108°46'08.8"W
-    const dmsPattern = /(\d+)°(\d+)'([\d.]+)"([NSEW])/;
-    const match = dms.match(dmsPattern);
-    
-    if (!match) return null;
-    
-    const degrees = parseFloat(match[1]);
-    const minutes = parseFloat(match[2]);
-    const seconds = parseFloat(match[3]);
-    const direction = match[4];
-    
-    let decimal = degrees + (minutes / 60) + (seconds / 3600);
-    
-    // Si es Sur o Oeste, el valor es negativo
-    if (direction === 'S' || direction === 'W') {
-      decimal = -decimal;
-    }
-    
-    return decimal;
+    this.coordenadasTexto.set(`${location.lat.toFixed(6)}, ${location.lng.toFixed(6)}`);
+    this.coordenadasInvalidas.set(false);
   }
 
   onCoordinatesChange(event: Event): void {
-    const value = (event.target as HTMLInputElement).value.trim();
-    if (!value) {
+    const value = (event.target as HTMLInputElement).value;
+    this.coordenadasTexto.set(value);
+
+    if (!value.trim()) {
+      this.coordenadasInvalidas.set(false);
       this.selectedLat.set(null);
       this.selectedLng.set(null);
       return;
     }
 
-    // Intentar parsear formato DMS: 26°04'31.1"N 108°46'08.8"W
-    if (value.includes('°')) {
-      const parts = value.split(/\s+/);
-      if (parts.length >= 2) {
-        const lat = this.parseDMSToDecimal(parts[0]);
-        const lng = this.parseDMSToDecimal(parts[1]);
-        
-        if (lat !== null && lng !== null && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-          this.selectedLat.set(lat);
-          this.selectedLng.set(lng);
-        }
-      }
-      return;
-    }
-
-    // Parsear formato decimal: "lat, lng"
-    const parts = value.split(',').map(p => p.trim());
-    if (parts.length === 2) {
-      const lat = parseFloat(parts[0]);
-      const lng = parseFloat(parts[1]);
-      
-      if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-        this.selectedLat.set(lat);
-        this.selectedLng.set(lng);
-      }
+    const coordenadas = parseCoordinates(value);
+    this.coordenadasInvalidas.set(!coordenadas);
+    if (coordenadas) {
+      this.selectedLat.set(coordenadas.lat);
+      this.selectedLng.set(coordenadas.lng);
     }
   }
 
@@ -477,6 +435,8 @@ export class ClientesComponent implements OnInit {
     this.reciboLuzPreview.set(null);
     this.selectedLat.set(null);
     this.selectedLng.set(null);
+    this.coordenadasTexto.set('');
+    this.coordenadasInvalidas.set(false);
   }
 
   verFotoCasa(cliente: Cliente): void {

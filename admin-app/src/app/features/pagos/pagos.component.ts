@@ -36,6 +36,20 @@ export class PagosComponent implements OnInit {
   contratos = signal<Contrato[]>([]);
   loading = signal(true);
 
+  readonly contratoBusqueda = signal('');
+  readonly contratoSeleccionado = signal<Contrato | null>(null);
+  readonly contratosFiltrados = computed(() => {
+    const term = this.contratoBusqueda().trim().toLocaleLowerCase();
+    return this.contratos()
+      .filter(c => c.status === 'Activo' && (!term || [c.clienteNombre, c.servicioNombre, c.numeroContrato, c.numeroAntena]
+        .some(valor => valor?.toLocaleLowerCase().includes(term))))
+      .sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es'))
+      .slice(0, 30);
+  });
+
+  // Hora original del pago en edición; el backend no la actualiza al editar
+  private horaPagoEdicion = '00:00:00';
+
   // Nombres únicos de clientes para autocompletado
   clientesNombres = computed(() => {
     const nombres = new Set(this.pagos().map(p => p.clienteNombre));
@@ -132,8 +146,9 @@ export class PagosComponent implements OnInit {
 
     // Escuchar cambios en el contratoId para calcular el siguiente mes a pagar
     this.form.get('contratoId')?.valueChanges.subscribe(contratoId => {
-      if (contratoId && contratoId > 0 && !this.editingId()) {
-        this.calcularSiguienteMesPago(contratoId);
+      const id = Number(contratoId);
+      if (id > 0 && !this.editingId()) {
+        this.calcularSiguienteMesPago(id);
       }
     });
   }
@@ -204,13 +219,34 @@ export class PagosComponent implements OnInit {
       formaPago: 'Efectivo'
     });
     this.ultimoPagoInfo.set('');
+    this.contratoBusqueda.set('');
+    this.contratoSeleccionado.set(null);
     this.showModal.set(true);
   }
 
   openEdit(p: Pago): void {
     this.editingId.set(p.id);
-    this.form.patchValue({ ...p, incluirIva: p.iva > 0 });
+    this.horaPagoEdicion = p.fechaPago.slice(11, 19) || '00:00:00';
+    this.form.patchValue({ ...p, fechaPago: p.fechaPago.slice(0, 10), incluirIva: p.iva > 0 });
+    this.contratoBusqueda.set('');
+    this.contratoSeleccionado.set(this.contratos().find(c => c.id === p.contratoId) ?? null);
     this.showModal.set(true);
+  }
+
+  seleccionarContrato(contrato: Contrato): void {
+    this.contratoSeleccionado.set(contrato);
+    this.form.controls.contratoId.setValue(contrato.id);
+  }
+
+  cambiarContrato(): void {
+    this.contratoSeleccionado.set(null);
+    this.contratoBusqueda.set('');
+    this.form.controls.contratoId.setValue(0);
+  }
+
+  tieneHora(p: Pago): boolean {
+    const hora = p.fechaPago.slice(11, 19);
+    return !!hora && hora !== '00:00:00';
   }
 
   onAction(action: string, p: Pago): void {
@@ -625,13 +661,16 @@ export class PagosComponent implements OnInit {
 
     if (id) {
       const { iva, total } = this.calculado;
-      this.pagosService.update(id, { ...v, iva, total, formaPago: v.formaPago as FormaPago }).subscribe(() => {
+      const fechaPago = `${v.fechaPago}T${this.horaPagoEdicion}`;
+      this.pagosService.update(id, { ...v, fechaPago, iva, total, formaPago: v.formaPago as FormaPago }).subscribe(() => {
         this.notifications.success('Pago actualizado.');
         this.showModal.set(false);
         this.load();
       });
     } else {
-      this.pagosService.create(v).subscribe(() => {
+      const ahora = new Date();
+      const hora = [ahora.getHours(), ahora.getMinutes(), ahora.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      this.pagosService.create({ ...v, fechaPago: `${v.fechaPago}T${hora}` }).subscribe(() => {
         this.notifications.success('Pago registrado correctamente.');
         this.showModal.set(false);
         this.load();

@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../core/services/auth.service';
 
@@ -10,6 +10,9 @@ import { AuthService } from '../../core/services/auth.service';
   styleUrl: './header.component.scss',
 })
 export class HeaderComponent {
+  @Input() sidebarHidden = false;
+  @Output() menuToggle = new EventEmitter<void>();
+
   constructor(readonly auth: AuthService) {}
 
   onLogout(): void {
