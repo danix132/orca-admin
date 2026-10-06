@@ -234,12 +234,15 @@ router.get('/reportes/corte-clientes', async (req, res) => {
          SELECT cc.id AS contratoId,
                 c.id AS clienteId,
                 CONCAT_WS(' ', c.first_name, c.last_name) AS clienteNombre,
+            COALESCE(ans.id, 0) AS sectorialId,
                 COALESCE(c.city, '') AS comunidad,
                 COALESCE(c.address, '') AS direccion,
                 COALESCE(c.phone, '') AS telefono,
                 CONCAT('C-', cc.id) AS numeroContrato,
                 COALESCE(cc.antenna_no, '') AS numeroAntena,
                 CONCAT_WS(' - ', a.name, ans.name) AS antenaSectorial,
+            COALESCE(a.name, '') AS torreNombre,
+            COALESCE(ans.name, '') AS sectorialNombre,
                 COALESCE(s.name, '') AS servicio,
                 COALESCE(s.price, 0) AS mensualidad,
                 TIMESTAMPDIFF(MONTH,
@@ -267,6 +270,7 @@ router.get('/reportes/corte-clientes', async (req, res) => {
         ...row,
         contratoId: Number(row.contratoId),
         clienteId: Number(row.clienteId),
+        sectorialId: Number(row.sectorialId || 0),
         mesesAtraso: Number(row.mesesAtraso),
         mensualidad: Number(row.mensualidad || 0),
         adeudo: Number(row.adeudo || 0),
@@ -274,6 +278,60 @@ router.get('/reportes/corte-clientes', async (req, res) => {
     });
   } catch (err) {
     console.error('Error building customer cutoff report:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const CORTE_ORDER_SETTING_KEY = 'corte_clientes_orden_sectoriales';
+
+router.get('/reportes/corte-clientes/orden', async (req, res) => {
+  try {
+    const [rows] = await req.app.locals.db.query(
+      'SELECT setting_value FROM app_report_settings WHERE setting_key = ?',
+      [CORTE_ORDER_SETTING_KEY]
+    );
+    let order = rows[0]?.setting_value ?? [];
+    if (typeof order === 'string') {
+      try { order = JSON.parse(order); } catch { order = []; }
+    }
+    const ordenSectoriales = Array.isArray(order)
+      ? [...new Set(order.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+      : [];
+    res.json({ ordenSectoriales });
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return res.json({ ordenSectoriales: [] });
+    console.error('Error reading customer cutoff order:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/reportes/corte-clientes/orden', async (req, res) => {
+  const requestedOrder = req.body?.ordenSectoriales;
+  if (!Array.isArray(requestedOrder) || requestedOrder.length > 1000
+    || requestedOrder.some(id => !Number.isInteger(Number(id)) || Number(id) <= 0)
+    || new Set(requestedOrder.map(Number)).size !== requestedOrder.length) {
+    return res.status(400).json({ error: 'El orden de sectoriales no es válido.' });
+  }
+
+  const order = requestedOrder.map(Number);
+  try {
+    const db = req.app.locals.db;
+    await db.query(
+      `CREATE TABLE IF NOT EXISTS app_report_settings (
+         setting_key VARCHAR(100) NOT NULL PRIMARY KEY,
+         setting_value JSON NOT NULL,
+         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+    );
+    await db.query(
+      `INSERT INTO app_report_settings (setting_key, setting_value)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = CURRENT_TIMESTAMP`,
+      [CORTE_ORDER_SETTING_KEY, JSON.stringify(order)]
+    );
+    res.json({ success: true, ordenSectoriales: order });
+  } catch (err) {
+    console.error('Error saving customer cutoff order:', err);
     res.status(500).json({ error: err.message });
   }
 });

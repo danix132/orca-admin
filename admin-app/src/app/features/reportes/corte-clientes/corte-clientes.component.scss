@@ -31,3 +31,77 @@
   white-space: normal;
   min-width: 180px;
 }
+
+.cutoff-order {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #dee2e6;
+}
+
+.cutoff-order-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cutoff-order-heading h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.cutoff-order-heading p {
+  margin: 3px 0 0;
+  color: #52616b;
+  font-size: 0.8rem;
+}
+
+.cutoff-order-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 6px 16px;
+  max-height: 240px;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cutoff-order-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.cutoff-order-index {
+  width: 24px;
+  color: #52616b;
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.cutoff-order-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.cutoff-order-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.cutoff-order-actions .btn {
+  width: 32px;
+  padding: 3px;
+}
+
+@media (max-width: 575.98px) {
+  .cutoff-order-heading {
+    align-items: flex-start;
+  }
+}

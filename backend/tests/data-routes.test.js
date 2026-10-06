@@ -4,7 +4,12 @@ const router = require('../routes/data');
 
 const handlers = new Map(
   router.stack
-    .filter((layer) => layer.route)
+    .filter((layer) => layer.route?.methods.get)
+    .map((layer) => [layer.route.path, layer.route.stack[0].handle])
+);
+const putHandlers = new Map(
+  router.stack
+    .filter((layer) => layer.route?.methods.put)
     .map((layer) => [layer.route.path, layer.route.stack[0].handle])
 );
 
@@ -177,6 +182,7 @@ test('cutoff report returns active overdue contracts with customer and debt deta
         contratoId: '18',
         clienteId: '4',
         clienteNombre: 'Cliente de prueba',
+        sectorialId: '7',
         comunidad: 'La comunidad',
         direccion: 'Calle 1',
         telefono: '6620000000',
@@ -200,8 +206,61 @@ test('cutoff report returns active overdue contracts with customer and debt deta
   assert.match(querySql, /overdue_contracts\.mesesAtraso \* overdue_contracts\.mensualidad/);
   assert.equal(res.body.data[0].contratoId, 18);
   assert.equal(res.body.data[0].mesesAtraso, 3);
+  assert.equal(res.body.data[0].sectorialId, 7);
   assert.equal(res.body.data[0].adeudo, 900);
   assert.equal(res.body.data[0].comunidad, 'La comunidad');
+});
+
+test('cutoff order returns the shared sectorial sequence from MySQL', async () => {
+  let queryParams;
+  const db = { async query(_sql, params) { queryParams = params; return [[{ setting_value: '[8,3,8]' }], []]; } };
+  const res = response();
+
+  await handlers.get('/reportes/corte-clientes/orden')(request({}, db), res);
+
+  assert.deepEqual(queryParams, ['corte_clientes_orden_sectoriales']);
+  assert.deepEqual(res.body.ordenSectoriales, [8, 3]);
+});
+
+test('cutoff order starts empty when the shared settings table has not been created', async () => {
+  const db = { async query() { throw Object.assign(new Error('missing table'), { code: 'ER_NO_SUCH_TABLE' }); } };
+  const res = response();
+
+  await handlers.get('/reportes/corte-clientes/orden')(request({}, db), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.ordenSectoriales, []);
+});
+
+test('cutoff order saves a unique positive sectorial sequence in the shared settings table', async () => {
+  const calls = [];
+  const db = { async query(sql, params) { calls.push({ sql, params }); return [{ affectedRows: 1 }, []]; } };
+  const res = response();
+
+  await putHandlers.get('/reportes/corte-clientes/orden')(
+    request({}, db, { ordenSectoriales: [8, 3] }),
+    res
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(calls[0].sql, /CREATE TABLE IF NOT EXISTS app_report_settings/);
+  assert.match(calls[1].sql, /ON DUPLICATE KEY UPDATE/);
+  assert.deepEqual(calls[1].params, ['corte_clientes_orden_sectoriales', '[8,3]']);
+  assert.deepEqual(res.body.ordenSectoriales, [8, 3]);
+});
+
+test('cutoff order rejects invalid or duplicate sectorial identifiers', async () => {
+  let queryCount = 0;
+  const db = { async query() { queryCount += 1; return [[], []]; } };
+  const res = response();
+
+  await putHandlers.get('/reportes/corte-clientes/orden')(
+    request({}, db, { ordenSectoriales: [8, 0, 8] }),
+    res
+  );
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(queryCount, 0);
 });
 
 test('network assignment updates only an active contract with a matching sectorial', async () => {
@@ -214,7 +273,7 @@ test('network assignment updates only an active contract with a matching sectori
   const db = { async query(sql, params) { calls.push({ sql, params }); return answers.shift(); } };
   const res = response();
 
-  await handlers.get('/contratos/:id/asignacion-red')(request({}, db, { antennaId: 3, sectorialId: 8 }), res);
+  await putHandlers.get('/contratos/:id/asignacion-red')(request({}, db, { antennaId: 3, sectorialId: 8 }), res);
 
   assert.equal(res.statusCode, 200);
   assert.deepEqual(calls[2].params, [8, 12]);
@@ -228,7 +287,7 @@ test('network assignment rejects a sectorial owned by another antenna before upd
   const db = { async query(sql, params) { calls.push({ sql, params }); return answers.shift(); } };
   const res = response();
 
-  await handlers.get('/contratos/:id/asignacion-red')(request({}, db, { antennaId: 3, sectorialId: 8 }), res);
+  await putHandlers.get('/contratos/:id/asignacion-red')(request({}, db, { antennaId: 3, sectorialId: 8 }), res);
 
   assert.equal(res.statusCode, 400);
   assert.equal(calls.length, 2);

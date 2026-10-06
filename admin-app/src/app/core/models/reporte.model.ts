@@ -18,6 +18,7 @@ export interface CorteCliente {
   telefono: string;
   numeroContrato: string;
   numeroAntena: string;
+  sectorialId: number;
   antenaSectorial: string;
   servicio: string;
   mensualidad: number;

@@ -1,6 +1,7 @@
 import { Component, computed, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { catchError, forkJoin, of } from 'rxjs';
 import { CorteCliente } from '../../../core/models/reporte.model';
 import { ReportesService } from '../../../core/services/reportes.service';
 
@@ -9,6 +10,11 @@ type CorteColumnKey = keyof CorteCliente;
 interface CorteColumn {
   key: CorteColumnKey;
   label: string;
+}
+
+interface SectorialOrdenable {
+  id: number;
+  nombre: string;
 }
 
 const COLUMNS: CorteColumn[] = [
@@ -34,18 +40,42 @@ export class CorteClientesComponent implements OnInit {
   readonly busqueda = signal('');
   readonly comunidadFiltro = signal('');
   readonly antenaFiltro = signal('');
+  readonly ordenSectoriales = signal<number[]>([]);
+  readonly guardandoOrden = signal(false);
+  readonly mensajeOrden = signal('');
+  readonly errorOrden = signal('');
   readonly columnas = COLUMNS;
 
   readonly comunidades = computed(() => [...new Set(this.data().map(row => row.comunidad).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')));
   readonly antenas = computed(() => [...new Set(this.data().map(row => row.antenaSectorial).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')));
+  readonly sectorialesOrdenadas = computed(() => {
+    const nombres = new Map<number, string>();
+    for (const row of this.data()) {
+      if (row.sectorialId > 0) nombres.set(row.sectorialId, row.antenaSectorial || `Sectorial ${row.sectorialId}`);
+    }
+    const posiciones = new Map(this.ordenSectoriales().map((id, index) => [id, index]));
+    return [...nombres].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => {
+      const posicionA = posiciones.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const posicionB = posiciones.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      return posicionA - posicionB || a.nombre.localeCompare(b.nombre, 'es');
+    });
+  });
   readonly filasFiltradas = computed(() => {
     const term = this.busqueda().trim().toLocaleLowerCase();
     const community = this.comunidadFiltro();
     const antenna = this.antenaFiltro();
+    const posiciones = new Map(this.ordenSectoriales().map((id, index) => [id, index]));
     return this.data().filter(row => {
       const matchesTerm = !term || [row.clienteNombre, row.telefono, row.numeroContrato, row.numeroAntena]
         .some(value => value?.toLocaleLowerCase().includes(term));
       return matchesTerm && (!community || row.comunidad === community) && (!antenna || row.antenaSectorial === antenna);
+    }).sort((a, b) => {
+      const posicionA = posiciones.get(a.sectorialId) ?? Number.MAX_SAFE_INTEGER;
+      const posicionB = posiciones.get(b.sectorialId) ?? Number.MAX_SAFE_INTEGER;
+      return posicionA - posicionB
+        || a.comunidad.localeCompare(b.comunidad, 'es')
+        || a.clienteNombre.localeCompare(b.clienteNombre, 'es')
+        || a.contratoId - b.contratoId;
     });
   });
   readonly deudaTotal = computed(() => this.filasFiltradas().reduce((total, row) => total + row.adeudo, 0));
@@ -59,9 +89,16 @@ export class CorteClientesComponent implements OnInit {
   cargar(): void {
     this.loading.set(true);
     this.error.set('');
-    this.reportesService.getClientesCorte().subscribe({
-      next: ({ data }) => {
-        this.data.set(data);
+    forkJoin({
+      reporte: this.reportesService.getClientesCorte(),
+      orden: this.reportesService.getOrdenCorteClientes().pipe(catchError(() => {
+        this.errorOrden.set('No se pudo cargar el orden compartido. Se muestra el orden alfabético.');
+        return of({ ordenSectoriales: [] });
+      })),
+    }).subscribe({
+      next: ({ reporte, orden }) => {
+        this.data.set(reporte.data);
+        this.ordenSectoriales.set(this.completarOrden(orden.ordenSectoriales, reporte.data));
         this.loading.set(false);
       },
       error: () => {
@@ -69,6 +106,45 @@ export class CorteClientesComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  moverSectorial(id: number, desplazamiento: -1 | 1): void {
+    const orden = [...this.ordenSectoriales()];
+    const indice = orden.indexOf(id);
+    const nuevoIndice = indice + desplazamiento;
+    if (indice < 0 || nuevoIndice < 0 || nuevoIndice >= orden.length) return;
+    [orden[indice], orden[nuevoIndice]] = [orden[nuevoIndice], orden[indice]];
+    this.ordenSectoriales.set(orden);
+    this.mensajeOrden.set('');
+  }
+
+  guardarOrden(): void {
+    this.guardandoOrden.set(true);
+    this.mensajeOrden.set('');
+    this.errorOrden.set('');
+    this.reportesService.guardarOrdenCorteClientes(this.ordenSectoriales()).subscribe({
+      next: ({ ordenSectoriales }) => {
+        this.ordenSectoriales.set(this.completarOrden(ordenSectoriales, this.data()));
+        this.mensajeOrden.set('Orden guardado y compartido con todos los equipos.');
+        this.guardandoOrden.set(false);
+      },
+      error: () => {
+        this.errorOrden.set('No se pudo guardar el orden compartido.');
+        this.guardandoOrden.set(false);
+      },
+    });
+  }
+
+  private completarOrden(ordenGuardado: number[], filas: CorteCliente[]): number[] {
+    const nombres = new Map<number, string>();
+    for (const row of filas) {
+      if (row.sectorialId > 0) nombres.set(row.sectorialId, row.antenaSectorial || `Sectorial ${row.sectorialId}`);
+    }
+    const disponibles = new Set(nombres.keys());
+    const guardados = [...new Set(ordenGuardado)].filter(id => disponibles.has(id));
+    const nuevos = [...disponibles].filter(id => !guardados.includes(id))
+      .sort((a, b) => nombres.get(a)!.localeCompare(nombres.get(b)!, 'es'));
+    return [...guardados, ...nuevos];
   }
 
   mostrarValor(row: CorteCliente, key: CorteColumnKey): string {

@@ -2,7 +2,7 @@ import { ReportesService } from '../../../core/services/reportes.service';
 import { CorteClientesComponent } from './corte-clientes.component';
 
 describe('CorteClientesComponent', () => {
-  it('exports the print date and the fixed cutoff column order', async () => {
+  it('exports the print date and fixed columns while respecting the shared sectorial order', async () => {
     const component = new CorteClientesComponent({} as unknown as ReportesService);
     component.data.set([{
       contratoId: 18,
@@ -13,12 +13,29 @@ describe('CorteClientesComponent', () => {
       telefono: '6620000000',
       numeroContrato: 'C-18',
       numeroAntena: '18.4',
+      sectorialId: 8,
       antenaSectorial: 'Antena - Sectorial',
       servicio: 'Servicio 300',
       mensualidad: 300,
       mesesAtraso: 3,
       adeudo: 900,
+    }, {
+      contratoId: 19,
+      clienteId: 5,
+      clienteNombre: 'Cliente anterior',
+      comunidad: 'La comunidad',
+      direccion: 'Calle 2',
+      telefono: '6620000001',
+      numeroContrato: 'C-19',
+      numeroAntena: '19.4',
+      sectorialId: 3,
+      antenaSectorial: 'Torre anterior - Sectorial',
+      servicio: 'Servicio 300',
+      mensualidad: 300,
+      mesesAtraso: 3,
+      adeudo: 900,
     }]);
+    component.ordenSectoriales.set([3, 8]);
     const createObjectURL = spyOn(URL, 'createObjectURL').and.returnValue('blob:test');
     spyOn(HTMLAnchorElement.prototype, 'click');
     await component.exportar();
@@ -40,7 +57,20 @@ describe('CorteClientesComponent', () => {
       'Torre / sectorial',
       'Mensualidad que debe',
     ]);
-    expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente de prueba');
+    expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente anterior');
+    expect(worksheet!.getRow(6).getCell(1).value).toBe('Cliente de prueba');
     expect(worksheet!.getRow(5).getCell(5).value).toBe(900);
+  });
+
+  it('keeps newly encountered sectorials after the saved order', () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.data.set([
+      { contratoId: 1, clienteId: 1, clienteNombre: 'A', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 9, antenaSectorial: 'Sectorial nueva', servicio: '', mensualidad: 0, mesesAtraso: 1, adeudo: 0 },
+      { contratoId: 2, clienteId: 2, clienteNombre: 'B', comunidad: '', direccion: '', telefono: '', numeroContrato: '', numeroAntena: '', sectorialId: 3, antenaSectorial: 'Sectorial guardada', servicio: '', mensualidad: 0, mesesAtraso: 1, adeudo: 0 },
+    ]);
+    component.ordenSectoriales.set([3]);
+
+    expect(component.filasFiltradas().map(row => row.sectorialId)).toEqual([3, 9]);
+    expect(component.sectorialesOrdenadas().map(sectorial => sectorial.id)).toEqual([3, 9]);
   });
 });
