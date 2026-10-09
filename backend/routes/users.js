@@ -243,6 +243,7 @@ function userRoutes(db) {
     await db.execute('DELETE FROM users_groups WHERE user_id = ?', [req.params.id]);
     await db.execute('DELETE FROM users_user_permissions WHERE user_id = ?', [req.params.id]);
     await db.execute('DELETE FROM roles_user WHERE user_id = ?', [req.params.id]);
+    await db.execute('DELETE FROM user_sessions_session WHERE user_id = ?', [req.params.id]);
     await db.execute('DELETE FROM users WHERE id = ?', [req.params.id]);
     return res.json({ success: true, message: 'Usuario eliminado.' });
   });
