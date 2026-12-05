@@ -1,4 +1,4 @@
-import { Component, signal, computed, OnInit } from '@angular/core';
+import { Component, signal, computed, OnInit, OnDestroy, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Pago, FormaPago, CrearPagoRequest, PeriodoPago } from '../../core/models/pago.model';
@@ -12,6 +12,7 @@ import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/c
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { ToggleSwitchComponent } from '../../shared/components/toggle-switch/toggle-switch.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { matchesSearchTerms, normalizeSearchText } from '../../shared/utils/search.util';
 
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const FORMAS_PAGO = [
@@ -30,7 +31,7 @@ const FORMAS_PAGO = [
   templateUrl: './pagos.component.html',
   styleUrl: './pagos.component.scss',
 })
-export class PagosComponent implements OnInit {
+export class PagosComponent implements OnInit, OnDestroy {
   pagos = signal<Pago[]>([]);
   filtrados = signal<Pago[]>([]);
   contratos = signal<Contrato[]>([]);
@@ -44,10 +45,11 @@ export class PagosComponent implements OnInit {
   readonly errorPeriodosPendientes = signal('');
   readonly pagoMultipleSeleccionado = computed(() => !this.editingId() && this.periodosPendientesSeleccionados().length > 1);
   readonly contratosFiltrados = computed(() => {
-    const term = this.contratoBusqueda().trim().toLocaleLowerCase();
     return this.contratos()
-      .filter(c => c.status === 'Activo' && (!term || [c.clienteNombre, c.servicioNombre, c.numeroContrato, c.numeroAntena]
-        .some(valor => valor?.toLocaleLowerCase().includes(term))))
+      .filter(c => c.status === 'Activo' && matchesSearchTerms(
+        [c.clienteNombre, c.servicioNombre, c.numeroContrato, c.numeroAntena],
+        this.contratoBusqueda(),
+      ))
       .sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es'))
       .slice(0, 30);
   });
@@ -55,11 +57,16 @@ export class PagosComponent implements OnInit {
   // Hora original del pago en edición; el backend no la actualiza al editar
   private horaPagoEdicion = '00:00:00';
   private solicitudPeriodosPendientes = 0;
+  private solicitudBusqueda = 0;
+  private reinicioPaginaPendiente = false;
+  private ultimaActualizacion = 0;
+  private ultimoAvisoError = 0;
+  private temporizadorActualizacion?: number;
   private observacionAutomatica = '';
 
   // Nombres únicos de clientes para autocompletado
   clientesNombres = computed(() => {
-    const nombres = new Set(this.pagos().map(p => p.clienteNombre));
+    const nombres = new Set([...this.pagos(), ...this.filtrados()].map(p => p.clienteNombre));
     return Array.from(nombres).sort();
   });
 
@@ -67,10 +74,10 @@ export class PagosComponent implements OnInit {
   showDropdown = signal(false);
 
   sugerencias = computed(() => {
-    const term = this.filtroNombreVal().toLowerCase();
+    const term = normalizeSearchText(this.filtroNombreVal());
     const todas = this.clientesNombres();
     if (!term) return todas.slice(0, 15); // Si no hay texto, solo mostrar las primeras 15
-    return todas.filter(n => n.toLowerCase().includes(term)).slice(0, 15);
+    return todas.filter(nombre => normalizeSearchText(nombre).includes(term)).slice(0, 15);
   });
 
   seleccionarCliente(nombre: string): void {
@@ -144,6 +151,7 @@ export class PagosComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.temporizadorActualizacion = window.setInterval(() => this.actualizarSiVisible(), 30_000);
     this.contratosService.getAll().subscribe(data => this.contratos.set(data));
     
     // Escuchar cambios en el filtro de nombre para búsqueda en tiempo real
@@ -161,30 +169,68 @@ export class PagosComponent implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    if (this.temporizadorActualizacion !== undefined) window.clearInterval(this.temporizadorActualizacion);
+  }
+
+  @HostListener('window:focus')
+  onWindowFocus(): void {
+    this.actualizarSiVisible();
+  }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    this.actualizarSiVisible();
+  }
+
+  private actualizarSiVisible(): void {
+    if (document.visibilityState !== 'visible' || Date.now() - this.ultimaActualizacion < 5_000) return;
+    this.ultimaActualizacion = Date.now();
+    this.load();
+  }
+
   load(): void {
-    this.loading.set(true);
+    if (this.pagos().length === 0) this.loading.set(true);
     this.pagosService.getAll().subscribe({
       next: (data) => {
         this.pagos.set(data);
-        this.filtrados.set(data);
         this.loading.set(false);
+        const filtros = this.filtroForm.getRawValue();
+        if (Object.values(filtros).some(Boolean)) this.buscar(false);
+        else this.mostrarFiltrados(data, false);
+      },
+      error: () => {
+        this.loading.set(false);
+        if (Date.now() - this.ultimoAvisoError > 120_000) {
+          this.notifications.warning('No se pudo actualizar la lista de pagos. Se volverá a intentar automáticamente.');
+          this.ultimoAvisoError = Date.now();
+        }
       },
     });
   }
 
-  buscar(): void {
-    const f = this.filtroForm.value;
+  buscar(reiniciarPagina = true): void {
+    // getRawValue evita leer el valor anterior cuando se invoca desde valueChanges de un control.
+    const f = this.filtroForm.getRawValue();
+    if (reiniciarPagina) this.reinicioPaginaPendiente = true;
+    const solicitud = ++this.solicitudBusqueda;
     this.pagosService.filter({
+      fechaInicio: f.fechaInicio || undefined,
+      nombre: (f.nombre || '').trim() || undefined,
       mes: f.mes || undefined,
       anio: f.anio ? Number(f.anio) : undefined,
     }).subscribe(data => {
-      const nombre = (f.nombre || '').trim().toLowerCase();
-      const filtradoPorNombre = nombre
-        ? data.filter((p) => p.clienteNombre.toLowerCase().includes(nombre))
-        : data;
-
-      this.filtrados.set(filtradoPorNombre);
-      this.currentPage.set(1);
+      if (solicitud !== this.solicitudBusqueda) return;
+      const reiniciar = this.reinicioPaginaPendiente;
+      this.reinicioPaginaPendiente = false;
+      this.mostrarFiltrados(data, reiniciar);
+    }, () => {
+      if (solicitud !== this.solicitudBusqueda) return;
+      this.reinicioPaginaPendiente = false;
+      if (Date.now() - this.ultimoAvisoError > 120_000) {
+        this.notifications.warning('No se pudieron aplicar los filtros. Inténtalo de nuevo.');
+        this.ultimoAvisoError = Date.now();
+      }
     });
   }
 
@@ -197,8 +243,19 @@ export class PagosComponent implements OnInit {
   }
 
   limpiar(): void {
-    this.filtroForm.reset();
-    this.filtrados.set(this.pagos());
+    // Sin emitir eventos: reset() dispara una búsqueda con filtros a medio limpiar y deja la lista filtrada.
+    this.filtroForm.reset({ fechaInicio: '', nombre: '', mes: '', anio: '' }, { emitEvent: false });
+    this.filtroNombreVal.set('');
+    this.solicitudBusqueda++;
+    this.reinicioPaginaPendiente = false;
+    this.mostrarFiltrados(this.pagos(), true);
+  }
+
+  // La página solo se reinicia al cambiar filtros; en refrescos se conserva sin pasar del último número.
+  private mostrarFiltrados(data: Pago[], reiniciarPagina: boolean): void {
+    this.filtrados.set(data);
+    const totalPaginas = Math.max(1, Math.ceil(data.length / this.pageSize));
+    this.currentPage.set(reiniciarPagina ? 1 : Math.min(this.currentPage(), totalPaginas));
   }
 
   get paginados(): Pago[] {
@@ -232,6 +289,10 @@ export class PagosComponent implements OnInit {
     this.contratoBusqueda.set('');
     this.contratoSeleccionado.set(null);
     this.showModal.set(true);
+    this.contratosService.refreshAll().subscribe({
+      next: contratos => this.contratos.set(contratos),
+      error: () => this.notifications.warning('No se pudieron actualizar los contratos. Inténtalo de nuevo.'),
+    });
   }
 
   openEdit(p: Pago): void {
@@ -404,7 +465,16 @@ export class PagosComponent implements OnInit {
   }
 
   private escribirTickets(printWindow: Window, pagos: Pago[]): void {
-    if (!pagos.length) return;
+    const printDocument = this.crearDocumentoTickets(pagos);
+    if (!printDocument) return;
+
+    printWindow.document.open();
+    printWindow.document.write(`<!DOCTYPE html>${printDocument.documentElement.outerHTML}`);
+    printWindow.document.close();
+  }
+
+  private crearDocumentoTickets(pagos: Pago[]): Document | null {
+    if (!pagos.length) return null;
 
     const fecha = new Date();
     const fechaStr = fecha.toLocaleString('es-MX', { 
@@ -568,9 +638,9 @@ export class PagosComponent implements OnInit {
     }
     
     .bottom-half { height: 139.7mm; }
-    
+
     @media print { 
-      body { margin: 0; } 
+      body { margin: 0; }
       .page { margin: 0; }
     }
   </style>
@@ -748,7 +818,7 @@ export class PagosComponent implements OnInit {
     const printDocument = new DOMParser().parseFromString(ticketHTML, 'text/html');
     const pageTemplate = printDocument.querySelector<HTMLElement>('.page');
     const printScript = printDocument.body.querySelector('script');
-    if (!pageTemplate) return;
+    if (!pageTemplate) return null;
     const pages = pagos.map(pago => {
       const page = pageTemplate.cloneNode(true) as HTMLElement;
       const values: Record<string, string> = {
@@ -768,9 +838,7 @@ export class PagosComponent implements OnInit {
       return page;
     });
     printDocument.body.replaceChildren(...pages, ...(printScript ? [printScript] : []));
-    printWindow.document.open();
-    printWindow.document.write(`<!DOCTYPE html>${printDocument.documentElement.outerHTML}`);
-    printWindow.document.close();
+    return printDocument;
   }
 
   private formatearFolio(pagoId: number, fecha: Date): string {
@@ -778,6 +846,7 @@ export class PagosComponent implements OnInit {
   }
 
   save(): void {
+    if (this.guardandoLote()) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     const id = this.editingId();
@@ -785,10 +854,15 @@ export class PagosComponent implements OnInit {
     if (id) {
       const { iva, total } = this.calculado;
       const fechaPago = `${v.fechaPago}T${this.horaPagoEdicion}`;
-      this.pagosService.update(id, { ...v, fechaPago, iva, total, formaPago: v.formaPago as FormaPago }).subscribe(() => {
-        this.notifications.success('Pago actualizado.');
-        this.showModal.set(false);
-        this.load();
+      this.guardandoLote.set(true);
+      this.pagosService.update(id, { ...v, fechaPago, iva, total, formaPago: v.formaPago as FormaPago }).subscribe({
+        next: () => {
+          this.guardandoLote.set(false);
+          this.notifications.success('Pago actualizado.');
+          this.showModal.set(false);
+          this.load();
+        },
+        error: () => this.avisarErrorGuardado('No se pudo actualizar el pago.'),
       });
     } else {
       const ahora = new Date();
@@ -826,21 +900,39 @@ export class PagosComponent implements OnInit {
         });
         return;
       }
-      this.pagosService.create({ ...v, fechaPago: `${v.fechaPago}T${hora}` }).subscribe(() => {
-        this.notifications.success('Pago registrado correctamente.');
-        this.showModal.set(false);
-        this.load();
+      this.guardandoLote.set(true);
+      this.pagosService.create({ ...v, fechaPago: `${v.fechaPago}T${hora}` }).subscribe({
+        next: () => {
+          this.guardandoLote.set(false);
+          this.notifications.success('Pago registrado correctamente.');
+          this.showModal.set(false);
+          this.load();
+        },
+        error: () => this.avisarErrorGuardado('No se pudo registrar el pago.'),
       });
     }
+  }
+
+  // El pago pudo guardarse aunque falle la recarga posterior, por eso se refresca la lista.
+  private avisarErrorGuardado(mensaje: string): void {
+    this.guardandoLote.set(false);
+    this.notifications.error(`${mensaje} Revisa la lista antes de volver a intentarlo.`);
+    this.load();
   }
 
   confirmDelete(): void {
     const id = this.deletingId();
     if (!id) return;
-    this.pagosService.delete(id).subscribe(() => {
-      this.notifications.success('Pago eliminado.');
-      this.showConfirm.set(false);
-      this.load();
+    this.pagosService.delete(id).subscribe({
+      next: () => {
+        this.notifications.success('Pago eliminado.');
+        this.showConfirm.set(false);
+        this.load();
+      },
+      error: () => {
+        this.showConfirm.set(false);
+        this.notifications.error('No se pudo eliminar el pago.');
+      },
     });
   }
 

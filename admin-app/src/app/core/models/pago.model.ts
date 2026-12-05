@@ -37,6 +37,7 @@ export interface PeriodoPago {
 export interface FiltroPago {
   fechaInicio?: string;
   fechaFin?: string;
+  nombre?: string;
   clienteId?: number;
   mes?: string;
   anio?: number;

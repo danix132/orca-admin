@@ -76,7 +76,7 @@
       </div>
 
       <div class="wizard-body">
-        <app-wizard-steps [steps]="wizardStepLabels" [currentStep]="wizardStep()"></app-wizard-steps>
+        <app-wizard-steps [steps]="wizardStepLabels" [currentStep]="wizardStep() - 1"></app-wizard-steps>
 
         <!-- PASO 1: Datos personales -->
         @if (wizardStep() === 1) {

@@ -13,6 +13,16 @@ import { MapService } from '../../services/map.service';
         <i class="bi bi-info-circle me-2"></i>
         <span>Vista de solo lectura - El marcador no se puede mover</span>
       </div>
+      <div class="map-layer-switch" role="group" aria-label="Capas del mapa">
+        <button type="button" class="map-layer-switch__button" [class.map-layer-switch__button--active]="selectedLayer === 'street'"
+                [attr.aria-pressed]="selectedLayer === 'street'" (click)="setBaseLayer('street')">
+          <i class="bi bi-map" aria-hidden="true"></i><span>Mapa</span>
+        </button>
+        <button type="button" class="map-layer-switch__button" [class.map-layer-switch__button--active]="selectedLayer === 'satellite'"
+                [attr.aria-pressed]="selectedLayer === 'satellite'" (click)="setBaseLayer('satellite')">
+          <i class="bi bi-globe-americas" aria-hidden="true"></i><span>Satélite</span>
+        </button>
+      </div>
       <div #mapContainer class="map-container"></div>
       <div *ngIf="selectedLat !== null && selectedLng !== null" class="coordinates-display mt-2">
         <small class="text-muted">
@@ -25,6 +35,11 @@ import { MapService } from '../../services/map.service';
   styles: [
     `
     .map-picker-container { width: 100%; overflow: hidden; }
+    .map-layer-switch { display: inline-flex; width: fit-content; margin-bottom: .5rem; padding: 3px; gap: 3px; border: 1px solid #cfdcdd; border-radius: 6px; background: #f2f6f5; }
+    .map-layer-switch__button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; padding: 5px 11px; border: 0; border-radius: 4px; background: transparent; color: #42585b; font: inherit; font-size: .82rem; cursor: pointer; }
+    .map-layer-switch__button:hover { background: #e3eceb; }
+    .map-layer-switch__button--active, .map-layer-switch__button--active:hover { background: #176f73; color: #fff; }
+    .map-layer-switch__button:focus-visible { outline: 2px solid #176f73; outline-offset: 2px; }
     .map-container { width: 100%; height: 400px; border: 1px solid #dee2e6; border-radius: .375rem; z-index: 1; background: #f8f9fa; position: relative; }
     @media (max-width: 576px) { .map-container { height: 240px; } }
     .map-container .leaflet-container { width: 100% !important; height: 100% !important; max-width: 100% !important; }
@@ -46,6 +61,7 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnChanges, OnD
   private defaultLng = -108.759456;
   selectedLat: number | null = null;
   selectedLng: number | null = null;
+  selectedLayer: 'street' | 'satellite' = 'street';
 
   constructor(private mapService: MapService) {}
 
@@ -122,6 +138,11 @@ export class MapPickerComponent implements OnInit, AfterViewInit, OnChanges, OnD
 
     this.addOrUpdateMarker(this.latitude, this.longitude);
     this.map.setView([this.latitude, this.longitude], Math.max(this.map.getZoom(), 16));
+  }
+
+  setBaseLayer(layer: 'street' | 'satellite'): void {
+    this.selectedLayer = layer;
+    this.mapService.setBaseLayer(layer);
   }
 
   ngOnDestroy(): void {

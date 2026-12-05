@@ -47,6 +47,14 @@
           @for (f of formas; track f.value) { <option [value]="f.value">{{ f.label }}</option> }
         </select>
       </div>
+      <div class="col-md-3">
+        <label class="form-label small">Estado de pago</label>
+        <select class="form-select form-select-sm" [(ngModel)]="filtro.estatus" aria-label="Filtro estado de pago">
+          <option value="">Todos</option>
+          <option value="adeudo">Con adeudo</option>
+          <option value="corriente">Al corriente</option>
+        </select>
+      </div>
       <div class="col-md-auto d-flex gap-2">
         <button class="btn btn-primary btn-sm" (click)="cargar()"><i class="bi bi-search me-1"></i>Filtrar</button>
         <button class="btn btn-outline-secondary btn-sm" (click)="filtro = {mes:''}; filtrarSectoriales(); cargar()"><i class="bi bi-x-circle me-1"></i>Limpiar</button>
@@ -95,7 +103,6 @@
           <thead class="table-light">
             <tr>
               <th>Cliente</th><th>Antena - Sectorial</th><th>Contratos</th>
-              <th class="text-end">N° Pagos</th><th class="text-end">Total Pagado</th>
               <th class="text-end">Adeudo</th><th>Status</th>
             </tr>
           </thead>
@@ -105,8 +112,6 @@
                 <td class="fw-semibold">{{ r.clienteNombre }}</td>
                 <td class="small text-muted">{{ r.antenaSectorial || '-' }}</td>
                 <td class="small">{{ r.contratos }}</td>
-                <td class="text-end">{{ r.totalPagos }}</td>
-                <td class="text-end text-success fw-semibold">${{ r.totalPagado | number:'1.2-2' }}</td>
                 <td class="text-end" [class.text-danger]="r.adeudo > 0" [class.fw-bold]="r.adeudo > 0">
                   ${{ r.adeudo | number:'1.2-2' }}
                 </td>

@@ -1,19 +1,5 @@
 // Estilos específicos inherits de styles.scss globales
 
-.preview-image {
-  max-height: 150px;
-}
-
-/* Modal large image helper */
-.img-max-500 { max-height: 500px; }
-
-.remove-image-btn {
-  position: absolute;
-  top: 0;
-  right: 0;
-  margin: 0.25rem;
-}
-
 .client-filters {
   display: flex;
   align-items: end;

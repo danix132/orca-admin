@@ -12,8 +12,10 @@ function mapAntennaFromSQL(raw: any): Antena {
   return {
     id: Number(raw.id),
     nombre: raw.name || '',
-    numeroAntena: `${raw.number || raw.id}`,
-    descripcion: raw.description,
+    numeroAntena: String(raw.number ?? ''),
+    ubicacion: raw.location || '',
+    coordenadas: raw.coordinates || '',
+    descripcion: raw.description || '',
     activo: Boolean(raw.active),
     sectoriales: [],
   };

@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
-import { DashboardResumen } from '../models/dashboard.model';
+import { DashboardMapaCliente, DashboardResumen } from '../models/dashboard.model';
 
 const API_URL = '/api/data/dashboard/resumen';
 const API_BASE_URL = '/api/data/dashboard';
@@ -33,6 +33,12 @@ export class DashboardService {
         console.error('Error fetching dashboard resumen:', err);
         return of(EMPTY_RESUMEN);
       })
+    );
+  }
+
+  getClientesMapa(): Observable<DashboardMapaCliente[]> {
+    return this.http.get<{ data: DashboardMapaCliente[] }>(`${API_BASE_URL}/clientes-mapa`).pipe(
+      map(response => response.data || []),
     );
   }
 

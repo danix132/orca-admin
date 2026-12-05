@@ -38,14 +38,7 @@ const FALLBACK_MENU: MenuItem[] = [
       { label: 'Corte de clientes', icon: 'bi-scissors', route: '/reportes/corte-clientes' },
     ],
   },
-  {
-    label: 'Antenas',
-    icon: 'bi-broadcast-pin',
-    children: [
-      { label: 'Antenas', icon: 'bi-broadcast', route: '/antenas' },
-      { label: 'Sectoriales', icon: 'bi-wifi', route: '/sectoriales' },
-    ],
-  },
+  { label: 'Antenas y sectoriales', icon: 'bi-broadcast-pin', route: '/antenas' },
   { label: 'Servicios', icon: 'bi-lightning-charge', route: '/servicios' },
   {
     label: 'Usuarios',
@@ -96,7 +89,7 @@ export class MenuService {
     if (key.includes('reporte') && key.includes('pago')) return '/reportes/pagos-clientes';
     if (key.includes('reporte') && (key.includes('ingreso') || key.includes('mes'))) return '/reportes/ingresos-mes';
     if (key.includes('antena') && !key.includes('sectorial')) return '/antenas';
-    if (key.includes('sectorial')) return '/sectoriales';
+    if (key.includes('sectorial')) return '/antenas?vista=sectoriales';
     if (key.includes('acceso')) return '/usuarios/accesos';
     if (key.includes('rol')) return '/usuarios/roles';
     if (key.includes('grupo')) return '/usuarios/grupos';
@@ -126,11 +119,13 @@ export class MenuService {
       for (const sub of subitems) {
         const parentId = Number(sub.item_id ?? 0);
         if (!parentId) continue;
+        const route = this.resolveRoute(sub.title, sub.module, sub.url);
+        if (!route) continue;
 
         const child: MenuItem = {
           label: sub.title || 'Submódulo',
           icon: this.iconForItem(sub.title, sub.icon),
-          route: this.resolveRoute(sub.title, sub.module, sub.url),
+          route,
         };
         const current = childrenByItem.get(parentId) ?? [];
         current.push(child);
@@ -142,6 +137,15 @@ export class MenuService {
       for (const item of items) {
         const children = childrenByItem.get(Number(item.id)) ?? [];
         const route = this.resolveRoute(item.title, item.module, item.url);
+        const isNetworkItem = route?.startsWith('/antenas') || route === '/sectoriales'
+          || children.some(child => child.route?.startsWith('/antenas') || child.route === '/sectoriales');
+        if (isNetworkItem) {
+          if (!menu.some(existing => existing.route?.startsWith('/antenas'))) {
+            menu.push({ label: 'Antenas y sectoriales', icon: 'bi-broadcast-pin', route: '/antenas' });
+          }
+          continue;
+        }
+        if (!route && children.length === 0) continue;
         const entry: MenuItem = {
           label: item.title || 'Módulo',
           icon: this.iconForItem(item.title, item.icon),
@@ -173,7 +177,7 @@ export class MenuService {
         if (fallbackReports) menu.push(fallbackReports);
       }
 
-      this.menuItems.set(menu.length > 0 ? menu : FALLBACK_MENU);
+      this.menuItems.set(menu.length > 1 ? menu : FALLBACK_MENU);
     } catch {
       this.menuItems.set(FALLBACK_MENU);
     }

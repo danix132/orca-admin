@@ -8,15 +8,19 @@ if (!JWT_SECRET) {
   throw new Error('JWT_SECRET debe configurarse en las variables de entorno.');
 }
 const TOKEN_EXPIRY = '8h';
+const REFRESH_TOKEN_EXPIRY = '30d';
 const TOKEN_COOKIE = 'orca_session';
+const REFRESH_COOKIE = 'orca_refresh';
+const ACCESS_COOKIE_MAX_AGE = 8 * 60 * 60 * 1000;
+const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
-function sessionCookieOptions(req) {
+function sessionCookieOptions(req, maxAge) {
   return {
     httpOnly: true,
     secure: req.secure,
     sameSite: 'lax',
     path: '/',
-    maxAge: 8 * 60 * 60 * 1000,
+    maxAge,
   };
 }
 
@@ -30,6 +34,23 @@ function buildAuthUser(user, role) {
     permisos: [],
     token: jwt.sign({ id: user.id, email: user.email, role: role ? role.name : 'Usuario' }, JWT_SECRET, { expiresIn: TOKEN_EXPIRY }),
   };
+}
+
+function buildRefreshToken(user) {
+  return jwt.sign({ id: user.id, email: user.email, role: user.rol, type: 'refresh' }, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY });
+}
+
+function setSessionCookies(req, res, user) {
+  res.cookie(TOKEN_COOKIE, user.token, sessionCookieOptions(req, ACCESS_COOKIE_MAX_AGE));
+  res.cookie(REFRESH_COOKIE, buildRefreshToken(user), sessionCookieOptions(req, REFRESH_COOKIE_MAX_AGE));
+}
+
+function getCookie(req, name) {
+  return String(req.headers.cookie || '')
+    .split(';')
+    .map(cookie => cookie.trim())
+    .find(cookie => cookie.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
 }
 
 function verifyDjangoPbkdf2(storedHash, plainPassword) {
@@ -95,7 +116,7 @@ function authRoutes() {
         email: user.email,
       }, role);
 
-      res.cookie(TOKEN_COOKIE, userData.token, sessionCookieOptions(req));
+      setSessionCookies(req, res, userData);
 
       return res.json({
         success: true,
@@ -110,24 +131,61 @@ function authRoutes() {
 
   // POST /api/auth/logout
   router.post('/logout', (req, res) => {
-    res.clearCookie(TOKEN_COOKIE, sessionCookieOptions(req));
+    res.clearCookie(TOKEN_COOKIE, sessionCookieOptions(req, ACCESS_COOKIE_MAX_AGE));
+    res.clearCookie(REFRESH_COOKIE, sessionCookieOptions(req, REFRESH_COOKIE_MAX_AGE));
     return res.json({ success: true });
   });
 
-  // GET /api/auth/me
+  router.post('/refresh', async (req, res) => {
+    const refreshToken = getCookie(req, REFRESH_COOKIE);
+    if (!refreshToken) return res.status(401).json({ success: false, message: 'Sesión vencida.' });
+
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, JWT_SECRET);
+      if (decoded.type !== 'refresh') return res.status(401).json({ success: false, message: 'Sesión inválida.' });
+    } catch {
+      return res.status(401).json({ success: false, message: 'Sesión vencida.' });
+    }
+
+    try {
+      const [users] = await req.app.locals.db.execute(
+        'SELECT id, email, first_name, last_name, is_active, role_id FROM users WHERE id = ?',
+        [decoded.id]
+      );
+      const user = users[0];
+      if (!user || !user.is_active) return res.status(401).json({ success: false, message: 'Usuario inactivo o inexistente.' });
+
+      const rolesMap = await loadRolesMap(req.app.locals.db);
+      const role = rolesMap.get(Number(user.role_id)) || null;
+      const userData = buildAuthUser({
+        id: user.id,
+        name: [user.first_name, user.last_name].filter(Boolean).join(' ').trim(),
+        first_name: user.first_name,
+        last_name: user.last_name,
+        email: user.email,
+      }, role);
+
+      setSessionCookies(req, res, userData);
+      return res.json({ success: true, data: { token: userData.token, user: userData } });
+    } catch (err) {
+      console.error('Session refresh error:', err);
+      return res.status(500).json({ success: false, message: 'No se pudo renovar la sesión.' });
+    }
+  });
+
   router.get('/me', requireAuth(), async (req, res) => {
     const rolesMap = await loadRolesMap(req.app.locals.db);
     const role = rolesMap.get(Number(req.user.role_id)) || null;
-    return res.json({
-      success: true,
-      data: buildAuthUser({
-        id: req.user.id,
-        name: [req.user.first_name, req.user.last_name].filter(Boolean).join(' ').trim(),
-        first_name: req.user.first_name,
-        last_name: req.user.last_name,
-        email: req.user.email,
-      }, role),
-    });
+    const userData = buildAuthUser({
+      id: req.user.id,
+      name: [req.user.first_name, req.user.last_name].filter(Boolean).join(' ').trim(),
+      first_name: req.user.first_name,
+      last_name: req.user.last_name,
+      email: req.user.email,
+    }, role);
+    setSessionCookies(req, res, userData);
+    return res.json({ success: true, data: { token: userData.token, user: userData } });
   });
 
   // GET /api/auth/users - List all users
@@ -168,11 +226,7 @@ function requireAuth() {
     const bearerToken = header && header.startsWith('Bearer ')
       ? header.slice('Bearer '.length).trim()
       : '';
-    const cookieToken = String(req.headers.cookie || '')
-      .split(';')
-      .map((cookie) => cookie.trim())
-      .find((cookie) => cookie.startsWith(`${TOKEN_COOKIE}=`))
-      ?.slice(TOKEN_COOKIE.length + 1);
+    const cookieToken = getCookie(req, TOKEN_COOKIE);
     const token = bearerToken || cookieToken;
 
     if (!token) {

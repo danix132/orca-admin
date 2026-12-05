@@ -39,12 +39,12 @@ export const routes: Routes = [
       {
         path: 'antenas',
         loadComponent: () =>
-          import('./features/antenas/antenas.component').then((m) => m.AntenasComponent),
+          import('./features/antenas/network.component').then((m) => m.NetworkComponent),
       },
       {
         path: 'sectoriales',
         loadComponent: () =>
-          import('./features/sectoriales/sectoriales.component').then((m) => m.SectorialesComponent),
+          import('./features/antenas/network.component').then((m) => m.NetworkComponent),
       },
       {
         path: 'servicios',

@@ -1,0 +1,12 @@
+{
+  "/api": {
+    "target": "https://orca-admin-production.up.railway.app",
+    "secure": true,
+    "changeOrigin": true
+  },
+  "/customers": {
+    "target": "https://orca-admin-production.up.railway.app",
+    "secure": true,
+    "changeOrigin": true
+  }
+}

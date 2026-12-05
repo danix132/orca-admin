@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, of, BehaviorSubject, ReplaySubject } from 'rxjs';
 import { delay, map, switchMap, catchError, tap } from 'rxjs/operators';
 import { Pago, CrearPagoRequest, FiltroPago, PeriodoPago } from '../models/pago.model';
@@ -96,10 +96,7 @@ export class PagosService {
   }
 
   getAll(): Observable<Pago[]> {
-    if (this.loaded) {
-      return of(this.data());
-    }
-    return this.ready$.pipe(switchMap(() => of(this.data())));
+    return this.refreshFromBackend();
   }
 
   getById(id: number): Observable<Pago | undefined> {
@@ -107,11 +104,15 @@ export class PagosService {
   }
 
   filter(filtro: FiltroPago): Observable<Pago[]> {
-    let result = this.data();
-    if (filtro.mes) result = result.filter(p => p.mes === filtro.mes);
-    if (filtro.anio) result = result.filter(p => p.anio === filtro.anio);
-    if (filtro.clienteId) result = result.filter(p => p.contratoId === filtro.clienteId);
-    return of(result).pipe(delay(300));
+    let params = new HttpParams().set('_refresh', Date.now().toString());
+    for (const [key, value] of Object.entries(filtro)) {
+      if (value !== undefined && value !== null && value !== '') {
+        params = params.set(key, String(value));
+      }
+    }
+    return this.http.get<any[]>(API_URL, { params }).pipe(
+      map(remote => (remote || []).map(mapPaymentFromSQL))
+    );
   }
 
   create(req: CrearPagoRequest): Observable<Pago> {
@@ -160,7 +161,8 @@ export class PagosService {
   }
 
   private refreshFromBackend(): Observable<Pago[]> {
-    return this.http.get<any[]>(API_URL).pipe(
+    const params = new HttpParams().set('_refresh', Date.now().toString());
+    return this.http.get<any[]>(API_URL, { params }).pipe(
       map(remote => this.sortByFechaDesc((remote || [])
         .filter((item): item is Record<string, any> => item != null)
         .map(item => mapPaymentFromSQL(item)))),

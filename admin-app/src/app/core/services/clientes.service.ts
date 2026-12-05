@@ -11,20 +11,6 @@ function sortCustomersNewestFirst(items: Cliente[]): Cliente[] {
   return [...items].sort((a, b) => b.id - a.id);
 }
 
-function normalizeMediaUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value.trim()) {
-    return undefined;
-  }
-
-  const trimmed = value.trim();
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) {
-    return trimmed;
-  }
-
-  const normalizedPath = trimmed.replace(/^\/+/, '');
-  return `/${normalizedPath}`;
-}
-
 function mapCustomerFromSQL(raw: any): Cliente {
   return {
     id: Number(raw.id),
@@ -32,14 +18,7 @@ function mapCustomerFromSQL(raw: any): Cliente {
     apellidos: raw.last_name || '',
     telefono: raw.phone,
     direccion: raw.address || '',
-    referencia: raw.house_reference || '',
     comunidad: raw.city || '',
-    latitud: raw.latitude !== null && raw.latitude !== undefined && raw.latitude !== '' ? Number(raw.latitude) : undefined,
-    longitud: raw.longitude !== null && raw.longitude !== undefined && raw.longitude !== '' ? Number(raw.longitude) : undefined,
-    fotoCasaUrl: normalizeMediaUrl(raw.photo),
-    reciboUrl: normalizeMediaUrl(raw.bill),
-    ineFrenteUrl: normalizeMediaUrl(raw.ine1),
-    ineReversoUrl: normalizeMediaUrl(raw.ine2),
     esCliente: Boolean(raw.is_customer),
     activo: Boolean(raw.active),
     tieneContrato: Boolean(raw.has_contract),

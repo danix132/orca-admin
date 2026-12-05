@@ -162,16 +162,27 @@ export class AccesosComponent implements OnInit {
     const payload = { ...s1, ...s4, modulos: this.modulosSeleccionados(), permisos };
 
     if (id) {
-      this.usuariosService.update(id, payload).subscribe(() => {
-        this.notifications.success('Usuario actualizado.');
-        this.showWizard.set(false); this.load();
+      this.usuariosService.update(id, payload).subscribe({
+        next: () => {
+          this.notifications.success('Usuario actualizado.');
+          this.showWizard.set(false); this.load();
+        },
+        error: (err) => this.mostrarError(err, 'No se pudo actualizar el usuario.'),
       });
     } else {
-      this.usuariosService.create(payload).subscribe(() => {
-        this.notifications.success('Usuario creado correctamente.');
-        this.showWizard.set(false); this.load();
+      this.usuariosService.create(payload).subscribe({
+        next: () => {
+          this.notifications.success('Usuario creado correctamente.');
+          this.showWizard.set(false); this.load();
+        },
+        error: (err) => this.mostrarError(err, 'No se pudo crear el usuario.'),
       });
     }
+  }
+
+  private mostrarError(err: unknown, mensajePorDefecto: string): void {
+    const mensaje = (err as { error?: { message?: string } })?.error?.message;
+    this.notifications.error(mensaje || mensajePorDefecto);
   }
 
   confirmDelete(): void {

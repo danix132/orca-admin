@@ -1,5 +1,7 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, AfterViewInit, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
+
+declare const bootstrap: any;
 
 export interface DropdownAction {
   label: string;
@@ -14,7 +16,7 @@ export interface DropdownAction {
   imports: [CommonModule],
   template: `
     <div class="dropdown">
-      <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
+      <button #toggle class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
               data-bs-toggle="dropdown" aria-expanded="false">
         <i class="bi bi-three-dots"></i>
       </button>
@@ -30,10 +32,18 @@ export interface DropdownAction {
     </div>
   `
 })
-export class ActionDropdownComponent {
+export class ActionDropdownComponent implements AfterViewInit {
   @Input() actions: DropdownAction[] = [
     { label: 'Editar', icon: 'bi-pencil', action: 'edit' },
     { label: 'Eliminar', icon: 'bi-trash', action: 'delete', danger: true },
   ];
   @Output() actionClick = new EventEmitter<string>();
+  @ViewChild('toggle') private toggle!: ElementRef<HTMLButtonElement>;
+
+  // Posición fija: el menú no queda recortado por el scroll de la tabla.
+  ngAfterViewInit(): void {
+    bootstrap.Dropdown.getOrCreateInstance(this.toggle.nativeElement, {
+      popperConfig: { strategy: 'fixed' },
+    });
+  }
 }

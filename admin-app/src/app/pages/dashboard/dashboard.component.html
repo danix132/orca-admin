@@ -152,5 +152,11 @@
         </a>
       </div>
     </section>
+
+    <app-dashboard-map
+      [clientes]="mapaClientes()"
+      [loading]="mapaLoading()"
+      [error]="mapaError()">
+    </app-dashboard-map>
   }
 </div>

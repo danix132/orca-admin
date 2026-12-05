@@ -4,6 +4,9 @@ import * as L from 'leaflet';
 @Injectable({ providedIn: 'root' })
 export class MapService {
   private map?: L.Map;
+  private streetLayer?: L.TileLayer;
+  private satelliteLayer?: L.TileLayer;
+  private activeBaseLayer: 'street' | 'satellite' = 'street';
   private resizeObserver?: ResizeObserver | null = null;
   private mutationObserver?: MutationObserver | null = null;
   private scrollParents: HTMLElement[] = [];
@@ -21,12 +24,24 @@ export class MapService {
     // L.map accepts either an id string or an HTMLElement
     this.map = typeof mapTarget === 'string' ? L.map(mapTarget, options) : L.map(mapTarget as HTMLElement, options);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    this.streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap contributors'
     }).addTo(this.map);
+    this.satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Tiles © Esri'
+    });
+    this.activeBaseLayer = 'street';
 
     return this.map;
+  }
+
+  setBaseLayer(layer: 'street' | 'satellite'): void {
+    if (!this.map || !this.streetLayer || !this.satelliteLayer || this.activeBaseLayer === layer) return;
+    this.map.removeLayer(this.activeBaseLayer === 'street' ? this.streetLayer : this.satelliteLayer);
+    this.map.addLayer(layer === 'street' ? this.streetLayer : this.satelliteLayer);
+    this.activeBaseLayer = layer;
   }
 
   destroy(): void {
@@ -36,6 +51,9 @@ export class MapService {
       }
     } catch {}
     this.map = undefined;
+    this.streetLayer = undefined;
+    this.satelliteLayer = undefined;
+    this.activeBaseLayer = 'street';
     if (this.resizeObserver && this.resizeObserver.disconnect) this.resizeObserver.disconnect();
     if (this.mutationObserver) this.mutationObserver.disconnect();
     this.scrollParents.forEach(p => p.removeEventListener('scroll', this.onScroll));

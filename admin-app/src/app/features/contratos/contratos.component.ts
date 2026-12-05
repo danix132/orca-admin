@@ -1,9 +1,11 @@
-import { Component, signal, OnInit } from '@angular/core';
+import { Component, computed, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators, FormsModule } from '@angular/forms';
-import { Contrato, StatusContrato } from '../../core/models/contrato.model';
+import { firstValueFrom } from 'rxjs';
+import { Contrato, CrearContratoRequest, DIA_COBRO, StatusContrato, TipoArchivoContrato } from '../../core/models/contrato.model';
 import { Servicio } from '../../core/models/servicio.model';
-import { ContratosService } from '../../core/services/contratos.service';
+import { ContratosService, normalizeSQLDate } from '../../core/services/contratos.service';
+import { Cliente } from '../../core/models/cliente.model';
 import { ClientesService } from '../../core/services/clientes.service';
 import { ServiciosService } from '../../core/services/servicios.service';
 import { AntenasService } from '../../core/services/antenas.service';
@@ -13,9 +15,55 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { ActionDropdownComponent } from '../../shared/components/action-dropdown/action-dropdown.component';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ModalComponent } from '../../shared/components/modal/modal.component';
+import { MapPickerComponent } from '../../shared/components/map-picker/map-picker.component';
 // StatusBadgeComponent removed from imports; not used in template
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { matchesSearchTerms } from '../../shared/utils/search.util';
+import { parseCoordinates } from '../../shared/utils/coordinates.util';
+import { ipv4Validator } from '../../shared/utils/network.util';
 
+type DocumentoContrato = 'ineFrente' | 'ineReverso' | 'fotoCasa' | 'reciboLuz';
+type CampoDocumento = 'ineFrenteUrl' | 'ineReversoUrl' | 'fotoCasaUrl' | 'reciboUrl';
+
+interface ConfigDocumento {
+  clave: DocumentoContrato;
+  etiqueta: string;
+  tipoArchivo: TipoArchivoContrato;
+  campo: CampoDocumento;
+  icono: string;
+  color: string;
+}
+
+interface EstadoDocumento {
+  archivo: File | null;
+  vista: string | null;
+}
+
+const DOCUMENTOS: readonly ConfigDocumento[] = [
+  { clave: 'ineFrente', etiqueta: 'INE (Frente)', tipoArchivo: 'ine-frente', campo: 'ineFrenteUrl', icono: 'bi-person-vcard', color: 'text-info' },
+  { clave: 'ineReverso', etiqueta: 'INE (Reverso)', tipoArchivo: 'ine-reverso', campo: 'ineReversoUrl', icono: 'bi-person-vcard-fill', color: 'text-info' },
+  { clave: 'fotoCasa', etiqueta: 'Foto de la casa', tipoArchivo: 'foto-casa', campo: 'fotoCasaUrl', icono: 'bi-house-fill', color: 'text-primary' },
+  { clave: 'reciboLuz', etiqueta: 'Comprobante de domicilio', tipoArchivo: 'recibo-luz', campo: 'reciboUrl', icono: 'bi-receipt', color: 'text-warning' },
+];
+
+function documentosVacios(): Record<DocumentoContrato, EstadoDocumento> {
+  return { ineFrente: { archivo: null, vista: null }, ineReverso: { archivo: null, vista: null }, fotoCasa: { archivo: null, vista: null }, reciboLuz: { archivo: null, vista: null } };
+}
+
+interface ClienteDuplicado {
+  cliente: Cliente;
+  contratos: Contrato[];
+}
+
+interface GrupoNombreDuplicado {
+  clave: string;
+  nombre: string;
+  clientes: ClienteDuplicado[];
+}
+
+function normalizarNombre(nombre: string): string {
+  return nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
+}
 
 @Component({
   selector: 'app-contratos',
@@ -23,7 +71,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
   imports: [
     CommonModule, ReactiveFormsModule, FormsModule,
     PaginationComponent, ActionDropdownComponent,
-    ConfirmDialogComponent, ModalComponent, EmptyStateComponent
+    ConfirmDialogComponent, ModalComponent, EmptyStateComponent, MapPickerComponent
   ],
   templateUrl: './contratos.component.html',
   styleUrl: './contratos.component.scss',
@@ -31,7 +79,7 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 export class ContratosComponent implements OnInit {
   contratos = signal<Contrato[]>([]);
   filtrados = signal<Contrato[]>([]);
-  clientes = signal<any[]>([]);
+  clientes = signal<Cliente[]>([]);
   servicios = signal<Servicio[]>([]);
   sectorials = signal<any[]>([]);
   sectorialsFiltered = signal<any[]>([]);
@@ -40,28 +88,107 @@ export class ContratosComponent implements OnInit {
 
   showModal = signal(false);
   showConfirm = signal(false);
+  showDuplicados = signal(false);
   editingId = signal<number | null>(null);
   deletingId = signal<number | null>(null);
+  guardando = signal(false);
+  // Contratos antiguos sin antena ni sectorial: esos campos no son obligatorios al editarlos.
+  sinRedAsignada = signal(false);
+
+  readonly documentosConfig = DOCUMENTOS;
+  documentos = signal<Record<DocumentoContrato, EstadoDocumento>>(documentosVacios());
+  // URLs guardadas al abrir la edición; sirven para detectar qué documentos se quitaron.
+  private documentosOriginales: Partial<Record<CampoDocumento, string>> = {};
+  private ubicacionOriginal: { lat: number | null; lng: number | null } = { lat: null, lng: null };
+
+  selectedLat = signal<number | null>(null);
+  selectedLng = signal<number | null>(null);
+  coordenadasTexto = signal('');
+  coordenadasInvalidas = signal(false);
+
+  showDocsModal = signal(false);
+  showUbicacionModal = signal(false);
+  contratoActual = signal<Contrato | null>(null);
+  docActualUrl = signal<string | undefined>(undefined);
+  docActualTitulo = signal('');
+  readonly clienteActual = computed(() => {
+    const clienteId = this.contratoActual()?.clienteId;
+    return this.clientes().find(c => Number(c.id) === Number(clienteId)) ?? null;
+  });
+  // Texto listo para pegar: contrato, comunidad, torre / sectorial, referencia y enlace al mapa.
+  readonly textoUbicacion = computed(() => {
+    const c = this.contratoActual();
+    if (!c) return '';
+    const antena = c.antenaNombre || this.getAntenaNombre(c.antenaId);
+    const sectorial = c.sectorialNombre || this.getSectorialNombre(c.sectorialId, c.antenaId);
+    const datos: [string, string | undefined][] = [
+      ['Contrato', `${c.numeroContrato || `C-${c.id}`} - ${this.getClienteNombre(c.clienteId)}`],
+      ['Comunidad', this.clienteActual()?.comunidad],
+      ['Torre / Sectorial', [antena, sectorial].filter(Boolean).join(' - ')],
+      ['Referencia', c.referencia],
+      ['Ubicación', this.tieneUbicacion(c) ? `https://www.google.com/maps?q=${c.latitud},${c.longitud}` : ''],
+    ];
+    return datos
+      .map(([etiqueta, valor]) => [etiqueta, valor?.trim()] as const)
+      .filter(([, valor]) => !!valor)
+      .map(([etiqueta, valor]) => `${etiqueta}: ${valor}`)
+      .join('\n');
+  });
 
   currentPage = signal(1);
   readonly pageSize = 10;
 
   filtroStatus: string = '';
   filtroSearch: string = '';
+  filtroServicio = 0;
+  filtroDocumento: 'todos' | 'cualquiera' | 'ubicacion' | DocumentoContrato = 'todos';
+  filtroUbicacion: 'todos' | 'con' | 'sin' = 'todos';
 
   readonly statuses: StatusContrato[] = ['Activo', 'Suspendido', 'Cancelado'];
+  readonly contratosPorServicio = computed(() => {
+    const conteo = new Map<number, number>();
+    for (const contrato of this.contratos()) {
+      const servicioId = Number(contrato.servicioId);
+      conteo.set(servicioId, (conteo.get(servicioId) ?? 0) + 1);
+    }
+    return conteo;
+  });
+  readonly clientesDuplicados = computed<GrupoNombreDuplicado[]>(() => {
+    const grupos = new Map<string, Cliente[]>();
+    for (const cliente of this.clientes()) {
+      const nombre = [cliente.nombre, cliente.apellidos].filter(Boolean).join(' ').trim();
+      const clave = normalizarNombre(nombre);
+      if (!clave) continue;
+      const grupo = grupos.get(clave) ?? [];
+      grupo.push(cliente);
+      grupos.set(clave, grupo);
+    }
+
+    return [...grupos.entries()]
+      .filter(([, clientes]) => clientes.length > 1)
+      .map(([clave, clientes]) => ({
+        clave,
+        nombre: [clientes[0].nombre, clientes[0].apellidos].filter(Boolean).join(' ').trim(),
+        clientes: clientes.map(cliente => ({
+          cliente,
+          contratos: this.contratos().filter(contrato => contrato.clienteId === cliente.id),
+        })),
+      }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  });
 
   readonly form = this.fb.nonNullable.group({
     clienteId: [0, [Validators.required, Validators.min(1)]],
     servicioId: [0, [Validators.required, Validators.min(1)]],
     antenaId: [0, [Validators.required, Validators.min(1)]],
     sectorialId: [0, [Validators.required, Validators.min(1)]],
-    diaCobro: [1, [Validators.required, Validators.min(1), Validators.max(31)]],
+    diaCobro: [DIA_COBRO, [Validators.required, Validators.min(1), Validators.max(31)]],
     fechaInicio: ['', Validators.required],
     fechaFin: [''],
     precio: [0, [Validators.required, Validators.min(0.01)]],
     status: ['Activo' as StatusContrato, Validators.required],
-    observaciones: [''],
+    ip: ['', [ipv4Validator]],
+    referencia: ['', [Validators.maxLength(500)]],
   });
 
   constructor(
@@ -76,7 +203,7 @@ export class ContratosComponent implements OnInit {
 
   getClienteNombre(clienteId: number): string {
     const cliente = this.clientes().find(c => Number(c.id) === Number(clienteId));
-    const nombre = [cliente?.nombre ?? cliente?.first_name, cliente?.apellidos ?? cliente?.last_name]
+    const nombre = [cliente?.nombre, cliente?.apellidos]
       .filter(Boolean)
       .join(' ')
       .trim();
@@ -92,6 +219,7 @@ export class ContratosComponent implements OnInit {
     if (antenaId == null) return '';
     const num = Number(antenaId);
     if (!Number.isFinite(num)) return 'N/A';
+    if (num <= 0) return '';
     const idNorm = String(antenaId ?? '').replace(/\D/g, '');
     // buscar por id exacto
     let antena = this.antenas().find(a => Number(a.id) === Number(antenaId));
@@ -107,7 +235,7 @@ export class ContratosComponent implements OnInit {
   }
 
   getSectorialNombre(sectorialId?: number, antenaId?: number): string {
-    if (sectorialId == null) {
+    if (!(Number(sectorialId) > 0)) {
       return '';
     }
     // buscar por id primero
@@ -149,7 +277,7 @@ export class ContratosComponent implements OnInit {
     });
 
     this.contratos.set(enriched);
-    this.aplicarFiltro();
+    this.aplicarFiltro(false);
   }
 
   ngOnInit(): void {
@@ -200,25 +328,49 @@ export class ContratosComponent implements OnInit {
       next: (data) => {
         this.contratos.set(data);
         this.rebuildContracts();
-        this.aplicarFiltro();
         this.loading.set(false);
       },
     });
   }
 
-  aplicarFiltro(): void {
+  // La página solo se reinicia al cambiar filtros; al recargar datos se conserva.
+  aplicarFiltro(reiniciarPagina = true): void {
     let lista = this.contratos();
     if (this.filtroStatus) lista = lista.filter(c => c.status === this.filtroStatus);
+    if (this.filtroServicio) lista = lista.filter(c => Number(c.servicioId) === Number(this.filtroServicio));
+    if (this.filtroDocumento !== 'todos') {
+      const campo = DOCUMENTOS.find(doc => doc.clave === this.filtroDocumento)?.campo;
+      // "Cualquiera" cuenta también la ubicación como algo que puede faltar.
+      lista = lista.filter(c => {
+        if (campo) return !c[campo];
+        if (this.filtroDocumento === 'ubicacion') return !this.tieneUbicacion(c);
+        return DOCUMENTOS.some(doc => !c[doc.campo]) || !this.tieneUbicacion(c);
+      });
+    }
+    if (this.filtroUbicacion !== 'todos') {
+      lista = lista.filter(c => this.tieneUbicacion(c) === (this.filtroUbicacion === 'con'));
+    }
     if (this.filtroSearch) {
-      const q = this.filtroSearch.toLowerCase();
       lista = lista.filter(c =>
-        this.getClienteNombre(c.clienteId).toLowerCase().includes(q) ||
-        this.getServicioNombre(c.servicioId).toLowerCase().includes(q) ||
-        (c.numeroContrato ?? '').toLowerCase().includes(q)
+        matchesSearchTerms(
+          [this.getClienteNombre(c.clienteId), this.getServicioNombre(c.servicioId), c.numeroContrato, c.ip, c.referencia],
+          this.filtroSearch,
+        )
       );
     }
     this.filtrados.set(lista);
-    this.currentPage.set(1);
+    const totalPaginas = Math.max(1, Math.ceil(lista.length / this.pageSize));
+    this.currentPage.set(reiniciarPagina ? 1 : Math.min(this.currentPage(), totalPaginas));
+  }
+
+  tieneUbicacion(c: Contrato): boolean {
+    return typeof c.latitud === 'number' && typeof c.longitud === 'number';
+  }
+
+  tituloUbicacion(c: Contrato): string {
+    const referencia = c.referencia?.trim();
+    const base = this.tieneUbicacion(c) ? 'Ver ubicación en el mapa' : 'Sin ubicación en el mapa';
+    return referencia ? `${base}. Referencia: ${referencia}` : base;
   }
 
   get paginados(): Contrato[] {
@@ -231,9 +383,21 @@ export class ContratosComponent implements OnInit {
     return map[s];
   }
 
+  // Un contrato antiguo sin antena ni sectorial debe poder guardarse (por ejemplo, para suspenderlo).
+  private exigirRed(obligatoria: boolean): void {
+    const validadores = obligatoria ? [Validators.required, Validators.min(1)] : [];
+    for (const control of [this.form.controls.antenaId, this.form.controls.sectorialId]) {
+      control.setValidators(validadores);
+      control.updateValueAndValidity({ emitEvent: false });
+    }
+    this.sinRedAsignada.set(!obligatoria);
+  }
+
   openNew(): void {
     this.editingId.set(null);
-    this.form.reset({ diaCobro: 1, precio: 0, status: 'Activo', clienteId: 0, servicioId: 0, antenaId: 0, sectorialId: 0 });
+    this.exigirRed(true);
+    this.form.reset({ diaCobro: DIA_COBRO, precio: 0, status: 'Activo', clienteId: 0, servicioId: 0, antenaId: 0, sectorialId: 0 });
+    this.limpiarArchivos();
     // asegurar precio inicial según servicio seleccionado (0 -> no-op)
     this.updatePrecioFromServicio(this.form.get('servicioId')?.value);
     this.showModal.set(true);
@@ -241,7 +405,25 @@ export class ContratosComponent implements OnInit {
 
   openEdit(c: Contrato): void {
     this.editingId.set(c.id);
-    this.form.patchValue({ ...c });
+    this.exigirRed(Number(c.sectorialId) > 0);
+    this.form.patchValue({
+      ...c,
+      fechaInicio: normalizeSQLDate(c.fechaInicio ?? c.inicioContrato) ?? '',
+      fechaFin: normalizeSQLDate(c.finContrato) ?? '',
+      ip: c.ip ?? '',
+      referencia: c.referencia ?? '',
+    });
+    this.limpiarArchivos();
+    for (const doc of DOCUMENTOS) {
+      this.documentosOriginales[doc.campo] = c[doc.campo] ?? '';
+      this.documentos.update(estado => ({ ...estado, [doc.clave]: { archivo: null, vista: c[doc.campo] ?? null } }));
+    }
+    if (this.tieneUbicacion(c)) {
+      this.ubicacionOriginal = { lat: c.latitud!, lng: c.longitud! };
+      this.selectedLat.set(c.latitud!);
+      this.selectedLng.set(c.longitud!);
+      this.coordenadasTexto.set(`${c.latitud}, ${c.longitud}`);
+    }
     // actualizar precio en caso de que el servicio tenga precio distinto
     this.updatePrecioFromServicio(this.form.get('servicioId')?.value);
     this.showModal.set(true);
@@ -262,21 +444,176 @@ export class ContratosComponent implements OnInit {
     if (action === 'delete') { this.deletingId.set(c.id); this.showConfirm.set(true); }
   }
 
-  save(): void {
+  async save(): Promise<void> {
+    if (this.guardando()) return;
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
-    const v = this.form.getRawValue();
-    const id = this.editingId();
-    if (id) {
-      this.contratosService.update(id, v).subscribe(() => {
-        this.notifications.success('Contrato actualizado.');
-        this.showModal.set(false); this.load();
-      });
-    } else {
-      this.contratosService.create(v).subscribe(() => {
-        this.notifications.success('Contrato creado.');
-        this.showModal.set(false); this.load();
-      });
+    if (this.coordenadasInvalidas()) {
+      this.notifications.error('Corrige las coordenadas antes de guardar.');
+      return;
     }
+    const antena = Number(this.form.controls.antenaId.value) > 0;
+    const sectorial = Number(this.form.controls.sectorialId.value) > 0;
+    if (this.sinRedAsignada() && antena !== sectorial) {
+      this.notifications.error('Elige la antena y la sectorial, o deja las dos sin asignar.');
+      return;
+    }
+
+    const id = this.editingId();
+    this.guardando.set(true);
+    try {
+      const documentos = await this.subirDocumentos();
+      const v = this.form.getRawValue();
+      // La ubicación solo viaja si cambió: así no se borran valores antiguos que la pantalla no puede mostrar.
+      const ubicacionCambio = this.selectedLat() !== this.ubicacionOriginal.lat || this.selectedLng() !== this.ubicacionOriginal.lng;
+      const datos: CrearContratoRequest = {
+        ...v,
+        ip: (v.ip ?? '').trim(),
+        referencia: (v.referencia ?? '').trim(),
+        ...documentos,
+        ...(ubicacionCambio ? { latitud: this.selectedLat() ?? '', longitud: this.selectedLng() ?? '' } : {}),
+      };
+      if (id) await firstValueFrom(this.contratosService.update(id, datos));
+      else await firstValueFrom(this.contratosService.create(datos));
+      this.notifications.success(id ? 'Contrato actualizado.' : 'Contrato creado.');
+      this.showModal.set(false);
+      this.load();
+    } catch (err) {
+      console.error('Error guardando el contrato:', err);
+      const mensaje = (err as { error?: { error?: unknown } })?.error?.error;
+      this.notifications.error(typeof mensaje === 'string' ? mensaje : 'No se pudo guardar el contrato. Revisa los datos e inténtalo de nuevo.');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  // Solo viajan los documentos nuevos o quitados; los que no cambian conservan su valor en la base.
+  private async subirDocumentos(): Promise<Partial<Record<CampoDocumento, string>>> {
+    const estado = this.documentos();
+    const resultado: Partial<Record<CampoDocumento, string>> = {};
+    await Promise.all(DOCUMENTOS.map(async doc => {
+      const { archivo, vista } = estado[doc.clave];
+      if (archivo) resultado[doc.campo] = await firstValueFrom(this.contratosService.uploadFile(archivo, doc.tipoArchivo));
+      else if (!vista && this.documentosOriginales[doc.campo]) resultado[doc.campo] = '';
+    }));
+    return resultado;
+  }
+
+  onFileSelect(event: Event, clave: DocumentoContrato): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      this.notifications.error('Solo se permiten archivos de imagen.');
+      return;
+    }
+
+    this.documentos.update(estado => ({ ...estado, [clave]: { archivo: file, vista: estado[clave].vista } }));
+
+    const reader = new FileReader();
+    reader.onload = e => {
+      const vista = e.target?.result as string;
+      this.documentos.update(estado => ({ ...estado, [clave]: { archivo: estado[clave].archivo, vista } }));
+    };
+    reader.onerror = () => this.notifications.error('No se pudo preparar la vista previa; puedes intentar guardar la imagen de nuevo.');
+    reader.readAsDataURL(file);
+  }
+
+  removeFile(clave: DocumentoContrato): void {
+    this.documentos.update(estado => ({ ...estado, [clave]: { archivo: null, vista: null } }));
+  }
+
+  private limpiarArchivos(): void {
+    this.documentos.set(documentosVacios());
+    this.documentosOriginales = {};
+    this.ubicacionOriginal = { lat: null, lng: null };
+    this.selectedLat.set(null);
+    this.selectedLng.set(null);
+    this.coordenadasTexto.set('');
+    this.coordenadasInvalidas.set(false);
+  }
+
+  onLocationChange(location: { lat: number; lng: number }): void {
+    this.selectedLat.set(location.lat);
+    this.selectedLng.set(location.lng);
+    this.coordenadasTexto.set(`${location.lat.toFixed(6)}, ${location.lng.toFixed(6)}`);
+    this.coordenadasInvalidas.set(false);
+  }
+
+  onCoordinatesChange(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.coordenadasTexto.set(value);
+
+    if (!value.trim()) {
+      this.coordenadasInvalidas.set(false);
+      this.selectedLat.set(null);
+      this.selectedLng.set(null);
+      return;
+    }
+
+    const coordenadas = parseCoordinates(value);
+    this.coordenadasInvalidas.set(!coordenadas);
+    if (coordenadas) {
+      this.selectedLat.set(coordenadas.lat);
+      this.selectedLng.set(coordenadas.lng);
+    }
+  }
+
+  verDocumento(c: Contrato, clave: DocumentoContrato): void {
+    const doc = DOCUMENTOS.find(item => item.clave === clave)!;
+    this.contratoActual.set(c);
+    this.docActualUrl.set(c[doc.campo]);
+    this.docActualTitulo.set(doc.etiqueta);
+    this.showDocsModal.set(true);
+  }
+
+  verUbicacion(c: Contrato): void {
+    this.contratoActual.set(c);
+    this.showUbicacionModal.set(true);
+  }
+
+  async copiarUrlDocumento(): Promise<void> {
+    const url = this.docActualUrl();
+    if (!url) return;
+    await this.copiarEnlace(new URL(url, window.location.origin).href, 'No se pudo copiar; se abrió la imagen en otra pestaña.');
+  }
+
+  async copiarDatosUbicacion(): Promise<void> {
+    const texto = this.textoUbicacion();
+    if (!texto) return;
+    try {
+      await navigator.clipboard.writeText(texto);
+      this.notifications.success('Datos copiados al portapapeles.');
+    } catch {
+      this.notifications.error('No se pudo copiar; selecciona el texto y cópialo manualmente.');
+    }
+  }
+
+  private async copiarEnlace(enlace: string, avisoSinCopia: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(enlace);
+      this.notifications.success('Enlace copiado al portapapeles.');
+    } catch {
+      window.open(enlace, '_blank');
+      this.notifications.info(avisoSinCopia);
+    }
+  }
+
+  onStatusChange(): void {
+    const status = this.form.controls.status.value;
+    const fechaFin = this.form.controls.fechaFin.value;
+    if ((status === 'Suspendido' || status === 'Cancelado') && !fechaFin) {
+      const today = new Date();
+      const fechaLocal = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      this.form.controls.fechaFin.setValue(fechaLocal);
+    }
+  }
+
+  formatearFechaContrato(value: string | null | undefined): string {
+    const dateOnly = normalizeSQLDate(value);
+    if (!dateOnly) return '—';
+    const [year, month, day] = dateOnly.split('-');
+    return `${day}/${month}/${year}`;
   }
 
   confirmDelete(): void {

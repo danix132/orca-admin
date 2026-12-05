@@ -56,13 +56,22 @@ async function getUserPermissions(db, userIds) {
     const modulo = names[row.module];
     if (!modulo) continue;
     const permissions = permissionsByUser.get(Number(row.user_id)) || [];
-    permissions.push({
-      modulo,
-      ver: !!row.status,
-      crear: !!row.can_add,
-      editar: !!row.can_edit,
-      eliminar: !!row.can_delete,
-    });
+    // Los datos importados repiten filas por módulo; se unifican para mostrar una sola entrada.
+    const existing = permissions.find((item) => item.modulo === modulo);
+    if (existing) {
+      existing.ver = existing.ver || !!row.status;
+      existing.crear = existing.crear || !!row.can_add;
+      existing.editar = existing.editar || !!row.can_edit;
+      existing.eliminar = existing.eliminar || !!row.can_delete;
+    } else {
+      permissions.push({
+        modulo,
+        ver: !!row.status,
+        crear: !!row.can_add,
+        editar: !!row.can_edit,
+        eliminar: !!row.can_delete,
+      });
+    }
     permissionsByUser.set(Number(row.user_id), permissions);
   }
   return permissionsByUser;
@@ -172,9 +181,9 @@ function userRoutes(db) {
     }
     const hash = bcrypt.hashSync(password, 10);
     const [result] = await db.execute(
-      `INSERT INTO users (password, email, first_name, last_name, phone, avatar, facebook, twitter, is_active, is_superadmin, status, role_id, created, modified, last_login)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NULL)`,
-      [hash, email, first_name ?? name ?? '', last_name || '', phone || '', avatar || '', '', '', active !== undefined ? (active ? 1 : 0) : 1, 0, active !== undefined ? (active ? 1 : 0) : 1, resolvedRoleId],
+      `INSERT INTO users (password, email, first_name, last_name, phone, avatar, facebook, twitter, is_active, is_superuser, is_superadmin, status, role_id, created, modified, last_login)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), NULL)`,
+      [hash, email, first_name ?? name ?? '', last_name || '', phone || '', avatar || '', '', '', active !== undefined ? (active ? 1 : 0) : 1, 0, 0, active !== undefined ? (active ? 1 : 0) : 1, resolvedRoleId],
     );
     await saveUserPermissions(db, result.insertId, permisos);
     const savedPermissions = (await getUserPermissions(db, [Number(result.insertId)])).get(Number(result.insertId)) || [];

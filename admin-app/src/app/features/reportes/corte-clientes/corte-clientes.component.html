@@ -48,6 +48,27 @@
         </button>
       </div>
     </div>
+    <fieldset class="cutoff-month-filters mt-3">
+      <legend class="form-label small mb-2">Meses de atraso</legend>
+      <div class="d-flex flex-wrap gap-3">
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="checkbox" id="corte-atraso-1" [checked]="filtroMesesAtraso().has('un-mes')"
+                 (change)="actualizarFiltroMesesAtraso('un-mes', $any($event.target).checked)" />
+          <span class="form-check-label">1 mes</span>
+        </label>
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="checkbox" id="corte-atraso-2" [checked]="filtroMesesAtraso().has('dos-meses')"
+                 (change)="actualizarFiltroMesesAtraso('dos-meses', $any($event.target).checked)" />
+          <span class="form-check-label">2 meses</span>
+        </label>
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="checkbox" id="corte-atraso-3" [checked]="filtroMesesAtraso().has('tres-o-mas')"
+                 (change)="actualizarFiltroMesesAtraso('tres-o-mas', $any($event.target).checked)" />
+          <span class="form-check-label">3 meses o más</span>
+        </label>
+      </div>
+      <small class="text-muted">Sin selección se muestran todos los atrasos.</small>
+    </fieldset>
 
   </div>
 

@@ -35,7 +35,9 @@ describe('ReportePagosComponent', () => {
     const worksheet = workbook.getWorksheet('Pagos por cliente');
     expect(worksheet).toBeDefined();
     expect(worksheet!.getRow(2).getCell(1).value).toBe('Cliente de prueba');
-    expect(worksheet!.getRow(2).getCell(5).value).toBe(600);
+    expect(worksheet!.columnCount).toBe(4);
+    expect(worksheet!.getRow(1).values).toEqual([undefined, 'Cliente', 'Antena_Sectorial', 'Contratos', 'Adeudo_Mes_Actual']);
+    expect(worksheet!.getRow(2).getCell(4).value).toBe(300);
     expect(anchorClick.calls.mostRecent().object).toEqual(jasmine.objectContaining({ download: 'reporte-pagos.xlsx' }));
   });
 });

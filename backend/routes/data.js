@@ -1,10 +1,102 @@
 const express = require('express');
+const { randomUUID } = require('node:crypto');
+const { mkdir, writeFile } = require('node:fs/promises');
+const { isIPv4 } = require('node:net');
+const path = require('node:path');
+const multer = require('multer');
 const router = express.Router();
+const clientPhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+});
+const CLIENT_PHOTO_EXTENSIONS = new Map([
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp'],
+  ['image/gif', 'gif'],
+  ['image/heic', 'heic'],
+  ['image/heif', 'heif'],
+  ['image/avif', 'avif'],
+  ['image/bmp', 'bmp'],
+]);
+const CLIENT_PHOTO_TYPES = new Set(['foto-casa', 'recibo-luz', 'ine-frente', 'ine-reverso']);
+const CONTRACT_MEDIA_FIELDS = {
+  fotoCasaUrl: 'photo',
+  reciboUrl: 'bill',
+  ineFrenteUrl: 'ine1',
+  ineReversoUrl: 'ine2',
+};
+const MEDIA_PATH_PATTERN = /^(?:\/?customers\/[\w\-./]+|https?:\/\/\S+)$/;
+
+// Columnas opcionales del contrato (documentos, ubicación, referencia e IP) ya validadas; solo las que llegan en el cuerpo.
+function parseContractExtras(body) {
+  const extras = [];
+
+  for (const [key, column] of Object.entries(CONTRACT_MEDIA_FIELDS)) {
+    if (!Object.hasOwn(body, key)) continue;
+    const value = String(body[key] ?? '').trim();
+    if (value && (value.length > 255 || !MEDIA_PATH_PATTERN.test(value))) {
+      return { error: 'Uno de los archivos del contrato no es válido.' };
+    }
+    extras.push([column, value]);
+  }
+
+  if (Object.hasOwn(body, 'ip')) {
+    const ip = String(body.ip ?? '').trim();
+    if (ip && !isIPv4(ip)) return { error: 'La IP del cliente no es válida. Usa el formato 192.168.1.25.' };
+    extras.push(['ip_address', ip || null]);
+  }
+
+  if (Object.hasOwn(body, 'latitud') || Object.hasOwn(body, 'longitud')) {
+    const lat = String(body.latitud ?? '').trim();
+    const lng = String(body.longitud ?? '').trim();
+    if (!lat && !lng) {
+      extras.push(['latitude', ''], ['longitude', '']);
+    } else {
+      const latitude = Number(lat);
+      const longitude = Number(lng);
+      if (!lat || !lng || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+        || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+        return { error: 'La ubicación del contrato no es válida.' };
+      }
+      extras.push(['latitude', String(latitude)], ['longitude', String(longitude)]);
+    }
+  }
+
+  if (Object.hasOwn(body, 'referencia')) {
+    const nota = String(body.referencia ?? '').trim();
+    if (nota.length > 500) return { error: 'La referencia de la casa no puede pasar de 500 caracteres.' };
+    extras.push(['house_reference', nota || null]);
+  }
+
+  return { extras };
+}
+
+// Suspendido conserva status=1 con active='S' (así lo cuenta el dashboard); Cancelado usa status=2.
+function contractState(status) {
+  if (status === 'Suspendido') return { contractStatus: 1, contractActive: 'S' };
+  if (status === 'Cancelado') return { contractStatus: 2, contractActive: 'C' };
+  return { contractStatus: 1, contractActive: 'A' };
+}
+
+function getCustomerMediaDirectory() {
+  return process.env.CUSTOMER_MEDIA_DIR || path.join(__dirname, '..', '..', 'fotos', 'customers');
+}
+
+const DIA_COBRO = 5;
+const PRIMER_MES_PENDIENTE_SQL = `COALESCE(
+  DATE_ADD(latest.ultimo_mes_pagado, INTERVAL 1 MONTH),
+  DATE_FORMAT(cc.date_initial, '%Y-%m-01'),
+  DATE_FORMAT(CURDATE(), '%Y-%m-01')
+)`;
+const MESES_ATRASO_SQL = `GREATEST(
+  0,
+  TIMESTAMPDIFF(MONTH, ${PRIMER_MES_PENDIENTE_SQL}, DATE_FORMAT(CURDATE(), '%Y-%m-01'))
+    + CASE WHEN DAY(CURDATE()) > ${DIA_COBRO} THEN 1 ELSE 0 END
+)`;
 const ACTIVE_CUSTOMER_ARREARS_SQL = `
   SELECT cc.customer_id,
-         MAX(TIMESTAMPDIFF(MONTH,
-           COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
-           CURDATE())) AS meses_atraso
+         MAX(${MESES_ATRASO_SQL}) AS meses_atraso
   FROM customers_contracts cc
   JOIN customers c ON cc.customer_id = c.id
   LEFT JOIN (
@@ -24,6 +116,46 @@ const ACTIVE_CUSTOMER_ARREARS_SQL = `
 router.get('/pagos', async (req, res) => {
   try {
     const db = req.app.locals.db;
+    const { fechaInicio, fechaFin, nombre, mes, anio } = req.query;
+    const conditions = [];
+    const values = [];
+    const validDate = value => {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    const monthNames = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+    if (fechaInicio && !validDate(fechaInicio)) return res.status(400).json({ error: 'La fecha de inicio no es válida.' });
+    if (fechaFin && !validDate(fechaFin)) return res.status(400).json({ error: 'La fecha final no es válida.' });
+    if (fechaInicio && fechaFin && fechaInicio > fechaFin) return res.status(400).json({ error: 'La fecha de inicio no puede ser posterior a la fecha final.' });
+    if (fechaInicio) { conditions.push('cp.date_payment >= ?'); values.push(fechaInicio); }
+    if (fechaFin) { conditions.push('cp.date_payment < DATE_ADD(?, INTERVAL 1 DAY)'); values.push(fechaFin); }
+    if (typeof nombre === 'string' && nombre.trim()) {
+      for (const term of nombre.trim().split(/\s+/)) {
+        conditions.push("CONCAT_WS(' ', c.first_name, c.last_name) LIKE ?");
+        values.push(`%${term.replace(/[\\%_]/g, '\\$&')}%`);
+      }
+    }
+    if (mes) {
+      const monthNumber = typeof mes === 'string' && /^\d{1,2}$/.test(mes)
+        ? Number(mes)
+        : monthNames.indexOf(String(mes).toLowerCase()) + 1;
+      if (!Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12) {
+        return res.status(400).json({ error: 'El mes no es válido.' });
+      }
+      conditions.push('CAST(cp.month_payment AS UNSIGNED) = ?');
+      values.push(monthNumber);
+    }
+    if (anio !== undefined && anio !== '') {
+      const yearNumber = Number(anio);
+      if (!/^\d{4}$/.test(String(anio)) || !Number.isInteger(yearNumber) || yearNumber < 2000 || yearNumber > 9999) {
+        return res.status(400).json({ error: 'El año no es válido.' });
+      }
+      conditions.push('CAST(cp.year_payment AS UNSIGNED) = ?');
+      values.push(yearNumber);
+    }
+    res.set({ 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', Pragma: 'no-cache', Expires: '0' });
     // Query ajustado al diagrama de la base de datos proporcionado
     const [payments] = await db.query(
       `SELECT 
@@ -47,8 +179,10 @@ router.get('/pagos', async (req, res) => {
       INNER JOIN customers c ON cc.customer_id = c.id
       LEFT JOIN antennas_sectorials ans ON cc.sectorial_id = ans.id
       LEFT JOIN antennas a ON ans.antenna_id = a.id
+      ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
       ORDER BY cp.date_payment DESC, cp.time_payment DESC
-      LIMIT 1500`
+      ${conditions.length ? '' : 'LIMIT 1500'}`,
+      values
     );
     res.json(payments);
   } catch (err) {
@@ -71,9 +205,18 @@ router.get('/contratos', async (req, res) => {
         cc.service_id, 
         cc.sectorial_id,
         cc.status,
+        cc.active,
         cc.date_initial, 
         cc.date_end,
         cc.antenna_no as antenna_numero,
+        cc.photo,
+        cc.bill,
+        cc.ine1,
+        cc.ine2,
+        cc.latitude,
+        cc.longitude,
+        cc.ip_address,
+        cc.house_reference,
         c.first_name as customer_name,
         c.last_name as customer_lastname,
         s.name as service_name,
@@ -225,13 +368,19 @@ router.get('/reportes/pagos-clientes', async (req, res) => {
       totalPagado: Number(row.totalPagado || 0),
       adeudo: Number(row.adeudo || 0),
     }));
+    const status = req.query.estatus;
+    const filtered = status === 'adeudo'
+      ? normalized.filter(row => row.adeudo > 0)
+      : status === 'corriente'
+        ? normalized.filter(row => row.adeudo <= 0)
+        : normalized;
     res.json({
-      data: normalized,
+      data: filtered,
       resumen: {
-        totalClientes: normalized.length,
-        totalRecaudado: normalized.reduce((sum, row) => sum + row.totalPagado, 0),
-        totalAdeudos: normalized.reduce((sum, row) => sum + row.adeudo, 0),
-        clientesConAdeudo: normalized.filter(row => row.adeudo > 0).length,
+        totalClientes: filtered.length,
+        totalRecaudado: filtered.reduce((sum, row) => sum + row.totalPagado, 0),
+        totalAdeudos: filtered.reduce((sum, row) => sum + row.adeudo, 0),
+        clientesConAdeudo: filtered.filter(row => row.adeudo > 0).length,
       },
     });
   } catch (err) {
@@ -322,7 +471,7 @@ router.get('/reportes/corte-clientes', async (req, res) => {
             COALESCE(a.id, 0) AS torreId,
                 COALESCE(c.city, '') AS comunidad,
                 COALESCE(c.address, '') AS direccion,
-                COALESCE(c.house_reference, '') AS referencia,
+                COALESCE(cc.house_reference, '') AS referencia,
                 COALESCE(c.phone, '') AS telefono,
                 CONCAT('C-', cc.id) AS numeroContrato,
                 COALESCE(cc.antenna_no, '') AS numeroAntena,
@@ -331,17 +480,8 @@ router.get('/reportes/corte-clientes', async (req, res) => {
             COALESCE(ans.name, '') AS sectorialNombre,
                 COALESCE(s.name, '') AS servicio,
                 COALESCE(s.price, 0) AS mensualidad,
-                DATE_FORMAT(
-                  COALESCE(
-                    DATE_ADD(latest.ultimo_mes_pagado, INTERVAL 1 MONTH),
-                    DATE_FORMAT(cc.date_initial, '%Y-%m-01'),
-                    CURDATE()
-                  ),
-                  '%Y-%m-01'
-                ) AS primerMesPendiente,
-                TIMESTAMPDIFF(MONTH,
-                  COALESCE(latest.ultimo_mes_pagado, DATE_FORMAT(cc.date_initial, '%Y-%m-01'), CURDATE()),
-                  CURDATE()) AS mesesAtraso
+                DATE_FORMAT(${PRIMER_MES_PENDIENTE_SQL}, '%Y-%m-01') AS primerMesPendiente,
+                ${MESES_ATRASO_SQL} AS mesesAtraso
          FROM customers_contracts cc
          JOIN customers c ON cc.customer_id = c.id
          LEFT JOIN services s ON s.id = cc.service_id
@@ -356,7 +496,7 @@ router.get('/reportes/corte-clientes', async (req, res) => {
          ) latest ON latest.contract_id = cc.id
          WHERE cc.status = 1 AND cc.active = 'A' AND c.status = 1
        ) overdue_contracts
-      WHERE overdue_contracts.mesesAtraso >= 2
+      WHERE overdue_contracts.mesesAtraso >= 1
        ORDER BY overdue_contracts.comunidad, overdue_contracts.clienteNombre, overdue_contracts.contratoId`
     );
     res.json({
@@ -506,6 +646,56 @@ router.get('/reportes/ingresos-mes', async (req, res) => {
  * GET /api/data/dashboard/resumen
  * Retorna KPIs del dashboard
  */
+router.get('/dashboard/clientes-mapa', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const [rows] = await db.query(
+      `SELECT cc.id AS contratoId,
+              c.id AS clienteId,
+              CONCAT_WS(' ', c.first_name, c.last_name) AS clienteNombre,
+              cc.latitude AS latitud,
+              cc.longitude AS longitud,
+              IF(cc.status = 1 AND cc.active = 'A', COALESCE(a.id, 0), 0) AS torreId,
+              IF(cc.status = 1 AND cc.active = 'A', COALESCE(a.name, ''), '') AS torreNombre
+       FROM customers_contracts cc
+       JOIN customers c ON c.id = cc.customer_id
+       LEFT JOIN antennas_sectorials ans ON ans.id = cc.sectorial_id
+       LEFT JOIN antennas a ON a.id = ans.antenna_id
+       WHERE cc.latitude IS NOT NULL AND TRIM(cc.latitude) <> ''
+         AND cc.longitude IS NOT NULL AND TRIM(cc.longitude) <> ''
+       UNION ALL
+       SELECT 0 AS contratoId,
+              c.id AS clienteId,
+              CONCAT_WS(' ', c.first_name, c.last_name) AS clienteNombre,
+              c.latitude AS latitud,
+              c.longitude AS longitud,
+              0 AS torreId,
+              '' AS torreNombre
+       FROM customers c
+       WHERE NOT EXISTS (SELECT 1 FROM customers_contracts cc3 WHERE cc3.customer_id = c.id)
+         AND c.latitude IS NOT NULL AND TRIM(CAST(c.latitude AS CHAR)) <> ''
+         AND c.longitude IS NOT NULL AND TRIM(CAST(c.longitude AS CHAR)) <> ''
+       ORDER BY clienteNombre, contratoId`
+    );
+    const data = rows.map(row => ({
+      contratoId: Number(row.contratoId || 0),
+      clienteId: Number(row.clienteId),
+      clienteNombre: String(row.clienteNombre || ''),
+      latitud: Number(row.latitud),
+      longitud: Number(row.longitud),
+      torreId: Number(row.torreId || 0),
+      torreNombre: String(row.torreNombre || 'Sin torre'),
+    })).filter(row => Number.isFinite(row.latitud)
+      && Number.isFinite(row.longitud)
+      && row.latitud >= -90 && row.latitud <= 90
+      && row.longitud >= -180 && row.longitud <= 180);
+    res.json({ data });
+  } catch (err) {
+    console.error('Error building dashboard customer map:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/dashboard/resumen', async (req, res) => {
   try {
     const db = req.app.locals.db;
@@ -551,15 +741,13 @@ router.get('/dashboard/resumen', async (req, res) => {
     const iva = Number(todayPayments[0].iva_dia || 0);
     const totalNeto = monto - desc + iva;
 
-// Match the legacy dashboard: pending photography means the photo is missing
-// for a customer with a current active contract.
+// La foto de la casa vive en el contrato: pendiente = contrato activo sin foto.
       const [pendientesFoto] = await db.query(
-        `SELECT COUNT(*) as count FROM customers
-         WHERE status = 1 AND (photo IS NULL OR photo = '')
-         AND EXISTS (
-           SELECT 1 FROM customers_contracts cc
-           WHERE cc.customer_id = customers.id AND cc.status = 1 AND cc.active = 'A'
-         )
+        `SELECT COUNT(*) as count
+         FROM customers_contracts cc
+         JOIN customers c ON c.id = cc.customer_id
+         WHERE c.status = 1 AND cc.status = 1 AND cc.active = 'A'
+           AND (cc.photo IS NULL OR cc.photo = '')
          `
     );
 
@@ -633,6 +821,35 @@ router.get('/roles', async (req, res) => {
   } catch (err) {
     console.error('Error fetching roles:', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/data/roles
+ * Crea un rol nuevo
+ */
+router.post('/roles', async (req, res) => {
+  try {
+    const db = req.app.locals.db;
+    const name = String(req.body?.name || '').trim();
+    const description = String(req.body?.description || '').trim();
+    const status = req.body?.status === false || req.body?.status === 0 ? 0 : 1;
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'El nombre del rol es requerido.' });
+    }
+    const [dup] = await db.query('SELECT id FROM roles WHERE LOWER(name) = LOWER(?) LIMIT 1', [name]);
+    if (dup.length > 0) {
+      return res.status(409).json({ success: false, message: 'Ya existe un rol con ese nombre.' });
+    }
+    const [result] = await db.query(
+      'INSERT INTO roles (name, description, status, is_group) VALUES (?, ?, ?, 0)',
+      [name, description, status]
+    );
+    const [rows] = await db.query('SELECT r.*, 0 AS users_count FROM roles r WHERE r.id = ?', [result.insertId]);
+    res.status(201).json({ success: true, message: 'Rol creado.', data: rows[0] });
+  } catch (err) {
+    console.error('Error creating role:', err);
+    res.status(500).json({ success: false, message: 'No se pudo crear el rol.', error: err.message });
   }
 });
 
@@ -808,10 +1025,10 @@ router.put('/pagos/:id', async (req, res) => {
 
 router.post('/antenas', async (req, res) => {
   try {
-    const { nombre, numeroAntena, descripcion, activo } = req.body;
+    const { nombre, numeroAntena, ubicacion, coordenadas, descripcion, activo } = req.body;
     const [result] = await req.app.locals.db.query(
-      'INSERT INTO antennas (name, number, description, active, status) VALUES (?, ?, ?, ?, 1)',
-      [nombre || '', numeroAntena || '', descripcion || '', activo ? 1 : 0]
+      'INSERT INTO antennas (name, number, location, coordinates, description, active, status) VALUES (?, ?, ?, ?, ?, ?, 1)',
+      [nombre || '', numeroAntena || '', ubicacion || '', coordenadas || '', descripcion || '', activo ? 1 : 0]
     );
     res.status(201).json({ success: true, id: result.insertId });
   } catch (err) {
@@ -821,7 +1038,10 @@ router.post('/antenas', async (req, res) => {
 
 router.put('/antenas/:id', async (req, res) => {
   try {
-    const fields = { nombre: 'name', numeroAntena: 'number', descripcion: 'description', activo: 'active' };
+    const fields = {
+      nombre: 'name', numeroAntena: 'number', ubicacion: 'location',
+      coordenadas: 'coordinates', descripcion: 'description', activo: 'active',
+    };
     const updates = Object.entries(fields).filter(([key]) => Object.hasOwn(req.body, key));
     if (!updates.length) return res.status(400).json({ error: 'No hay campos para actualizar.' });
     await req.app.locals.db.query(
@@ -836,10 +1056,10 @@ router.put('/antenas/:id', async (req, res) => {
 
 router.post('/sectoriales', async (req, res) => {
   try {
-    const { antenaId, nombre, activo } = req.body;
+    const { antenaId, nombre, frecuencia, descripcion, activo } = req.body;
     const [result] = await req.app.locals.db.query(
-      'INSERT INTO antennas_sectorials (name, active, status, antenna_id) VALUES (?, ?, 1, ?)',
-      [nombre || '', activo ? 1 : 0, antenaId]
+      'INSERT INTO antennas_sectorials (name, frequency, description, active, status, antenna_id) VALUES (?, ?, ?, ?, 1, ?)',
+      [nombre || '', frecuencia || '', descripcion || '', activo ? 1 : 0, antenaId]
     );
     res.status(201).json({ success: true, id: result.insertId });
   } catch (err) {
@@ -849,7 +1069,10 @@ router.post('/sectoriales', async (req, res) => {
 
 router.put('/sectoriales/:id', async (req, res) => {
   try {
-    const fields = { antenaId: 'antenna_id', nombre: 'name', activo: 'active' };
+    const fields = {
+      antenaId: 'antenna_id', nombre: 'name', frecuencia: 'frequency',
+      descripcion: 'description', activo: 'active',
+    };
     const updates = Object.entries(fields).filter(([key]) => Object.hasOwn(req.body, key));
     if (!updates.length) return res.status(400).json({ error: 'No hay campos para actualizar.' });
     await req.app.locals.db.query(
@@ -894,11 +1117,45 @@ router.put('/servicios/:id', async (req, res) => {
 
 for (const [resource, table] of Object.entries({ antenas: 'antennas', sectoriales: 'antennas_sectorials', servicios: 'services' })) {
   router.delete(`/${resource}/:id`, async (req, res) => {
+    let connection;
+    let transactionStarted = false;
     try {
-      await req.app.locals.db.query(`DELETE FROM ${table} WHERE id = ?`, [req.params.id]);
+      connection = await req.app.locals.db.getConnection();
+      await connection.beginTransaction();
+      transactionStarted = true;
+      if (resource === 'antenas') {
+        const [contracts] = await connection.query(
+          `SELECT cc.id FROM customers_contracts cc
+           JOIN antennas_sectorials ans ON ans.id = cc.sectorial_id
+           WHERE ans.antenna_id = ? LIMIT 1`,
+          [req.params.id]
+        );
+        if (contracts.length > 0) {
+          await connection.rollback();
+          transactionStarted = false;
+          return res.status(409).json({ error: 'Hay contratos que todavía usan esta antena. Reasígnalos antes de eliminarla.' });
+        }
+        await connection.query('DELETE FROM antennas_sectorials WHERE antenna_id = ?', [req.params.id]);
+      } else if (resource === 'sectoriales') {
+        const [contracts] = await connection.query(
+          'SELECT id FROM customers_contracts WHERE sectorial_id = ? LIMIT 1',
+          [req.params.id]
+        );
+        if (contracts.length > 0) {
+          await connection.rollback();
+          transactionStarted = false;
+          return res.status(409).json({ error: 'Hay contratos que todavía usan esta sectorial. Reasígnalos antes de eliminarla.' });
+        }
+      }
+      await connection.query(`DELETE FROM ${table} WHERE id = ?`, [req.params.id]);
+      await connection.commit();
+      transactionStarted = false;
       res.json({ success: true, message: 'Registro eliminado' });
     } catch (err) {
+      if (transactionStarted) await connection.rollback().catch(() => {});
       res.status(500).json({ error: err.message });
+    } finally {
+      connection?.release();
     }
   });
 }
@@ -945,6 +1202,41 @@ router.delete('/clientes/:id', async (req, res) => {
 });
 
 // === ENDPOINTS DE CREACION Y EDICION ===
+
+function parseImageUpload(req, res, next) {
+  clientPhotoUpload.single('archivo')(req, res, error => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'La imagen supera el límite de 20 MB.' });
+    }
+    return res.status(400).json({ error: 'No se pudo procesar la imagen.' });
+  });
+}
+
+function saveImageUpload(folder) {
+  return async (req, res) => {
+    const file = req.file;
+    const type = String(req.body.tipo || '');
+    const extension = CLIENT_PHOTO_EXTENSIONS.get(file?.mimetype || '');
+    if (!file || !extension || !CLIENT_PHOTO_TYPES.has(type)) {
+      return res.status(400).json({ error: 'Selecciona una imagen válida para el documento.' });
+    }
+
+    try {
+      const relativePath = path.posix.join(folder, type, `${randomUUID()}.${extension}`);
+      const destination = path.join(getCustomerMediaDirectory(), ...relativePath.split('/'));
+      await mkdir(path.dirname(destination), { recursive: true });
+      await writeFile(destination, file.buffer, { flag: 'wx' });
+      return res.status(201).json({ url: `/customers/${relativePath}` });
+    } catch (err) {
+      console.error('Error saving uploaded image:', err);
+      return res.status(500).json({ error: 'No se pudo guardar la imagen en el servidor.' });
+    }
+  };
+}
+
+router.post('/clientes/archivos', parseImageUpload, saveImageUpload('clientes'));
+router.post('/contratos/archivos', parseImageUpload, saveImageUpload('contratos'));
 
 router.post('/clientes', async (req, res) => {
   try {
@@ -1033,20 +1325,21 @@ router.post('/contratos', async (req, res) => {
   try {
     const db = req.app.locals.db;
     const { clienteId, servicioId, sectorialId, fechaInicio, fechaFin, status } = req.body;
-    
-    let contractStatus = 1;
-    let contractActive = 'A';
-    if (status === 'Suspendido') { contractStatus = 0; contractActive = 'S'; }
-    else if (status === 'Cancelado') { contractStatus = 2; contractActive = 'C'; }
+    const { extras, error } = parseContractExtras(req.body);
+    if (error) return res.status(400).json({ error });
 
+    const { contractStatus, contractActive } = contractState(status);
+    const endDate = fechaFin || (contractActive !== 'A' ? new Date().toISOString().slice(0, 10) : null);
+
+    const columns = ['customer_id', 'service_id', 'sectorial_id', 'date_initial', 'date_end', 'status', 'active', 'antenna_no', 'contract_no', ...extras.map(([column]) => column)];
     const [result] = await db.query(
-      `INSERT INTO customers_contracts (customer_id, service_id, sectorial_id, date_initial, date_end, status, active, antenna_no, contract_no)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [clienteId, servicioId, sectorialId, fechaInicio, fechaFin || null, contractStatus, contractActive, '', String(Date.now()).slice(-6)]
+      `INSERT INTO customers_contracts (${columns.join(', ')})
+       VALUES (${columns.map(() => '?').join(', ')})`,
+      [clienteId, servicioId, sectorialId, fechaInicio, endDate, contractStatus, contractActive, '', String(Date.now()).slice(-6), ...extras.map(([, value]) => value)]
     );
     
     // Al mismo tiempo asegurar que el cliente tenga is_customer = 1 y el status = 1 (si esta activo)
-    if (contractStatus === 1) {
+    if (contractActive === 'A') {
       await db.query(`UPDATE customers SET is_customer=1, status=1 WHERE id=?`, [clienteId]);
     }
     
@@ -1061,19 +1354,79 @@ router.put('/contratos/:id', async (req, res) => {
     const db = req.app.locals.db;
     const { id } = req.params;
     const { clienteId, servicioId, sectorialId, fechaInicio, fechaFin, status } = req.body;
-    
-    let contractStatus = 1;
-    let contractActive = 'A';
-    if (status === 'Suspendido') { contractStatus = 0; contractActive = 'S'; }
-    else if (status === 'Cancelado') { contractStatus = 2; contractActive = 'C'; }
+    const { extras, error } = parseContractExtras(req.body);
+    if (error) return res.status(400).json({ error });
 
+    const { contractStatus, contractActive } = contractState(status);
+    const endDate = fechaFin || (contractActive !== 'A' ? new Date().toISOString().slice(0, 10) : null);
+
+    // Los contratos antiguos pueden no tener sectorial: si no llega una válida se conserva la que ya tienen.
+    const cambiaSectorial = Number(sectorialId) > 0;
+    const assignments = ['customer_id=?', 'service_id=?', ...(cambiaSectorial ? ['sectorial_id=?'] : []), 'date_initial=?', 'date_end=?', 'status=?', 'active=?', ...extras.map(([column]) => `${column}=?`)];
     await db.query(
-      `UPDATE customers_contracts SET customer_id=?, service_id=?, sectorial_id=?, date_initial=?, date_end=?, status=?, active=? WHERE id=?`,
-      [clienteId, servicioId, sectorialId, fechaInicio, fechaFin || null, contractStatus, contractActive, id]
+      `UPDATE customers_contracts SET ${assignments.join(', ')} WHERE id=?`,
+      [clienteId, servicioId, ...(cambiaSectorial ? [sectorialId] : []), fechaInicio, endDate, contractStatus, contractActive, ...extras.map(([, value]) => value), id]
     );
     res.json({ success: true, message: 'Contrato actualizado' });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/contratos/reasignacion-red/lote', async (req, res) => {
+  const requestedIds = req.body?.contractIds;
+  const contractIds = Array.isArray(requestedIds) ? [...new Set(requestedIds.map(Number))] : [];
+  const antennaId = Number(req.body?.antennaId);
+  const sectorialId = Number(req.body?.sectorialId);
+  if (!contractIds.length || contractIds.length > 2000
+    || contractIds.some(id => !Number.isInteger(id) || id <= 0)
+    || !antennaId || !sectorialId) {
+    return res.status(400).json({ error: 'Selecciona contratos, una antena y una sectorial válidos.' });
+  }
+
+  const db = req.app.locals.db;
+  let connection;
+  let transactionStarted = false;
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const [destinations] = await connection.query(
+      `SELECT ans.id FROM antennas_sectorials ans
+       JOIN antennas a ON a.id = ans.antenna_id
+       WHERE ans.id = ? AND ans.antenna_id = ? AND ans.active = 1 AND a.active = 1`,
+      [sectorialId, antennaId]
+    );
+    if (!destinations.length) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(400).json({ error: 'La sectorial seleccionada no pertenece a esa antena activa.' });
+    }
+
+    const placeholders = contractIds.map(() => '?').join(', ');
+    const [contracts] = await connection.query(
+      `SELECT id FROM customers_contracts WHERE id IN (${placeholders}) FOR UPDATE`,
+      contractIds
+    );
+    if (contracts.length !== contractIds.length) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(404).json({ error: 'No se encontraron todos los contratos que se van a reasignar.' });
+    }
+
+    await connection.query(
+      `UPDATE customers_contracts SET sectorial_id = ? WHERE id IN (${placeholders})`,
+      [sectorialId, ...contractIds]
+    );
+    await connection.commit();
+    transactionStarted = false;
+    res.json({ success: true, reasignados: contractIds.length });
+  } catch (err) {
+    if (transactionStarted) await connection.rollback().catch(() => {});
+    console.error('Error reassigning contract network:', err);
+    res.status(500).json({ error: err.message });
+  } finally {
+    connection?.release();
   }
 });
 

@@ -14,7 +14,8 @@ function mapSectorialFromSQL(raw: any): Sectorial {
     antenaId: Number(raw.antenna_id),
     antenaNombre: `Antena ${raw.antenna_id}`,
     nombre: raw.name || '',
-    descripcion: raw.description,
+    frecuencia: raw.frequency || '',
+    descripcion: raw.description || '',
     activo: Boolean(raw.active),
   };
 }

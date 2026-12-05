@@ -7,8 +7,9 @@ import { readStoredJson, writeStoredJson } from './storage.util';
 
 const STORAGE_KEY = 'users_list';
 
+// Solo módulos que el backend puede guardar (ver MODULE_ALIASES en backend/routes/users.js).
 export const MODULOS_DISPONIBLES = [
-  'dashboard', 'clientes', 'pagos', 'contratos', 'antenas', 'sectoriales', 'servicios', 'reportes', 'usuarios'
+  'clientes', 'pagos', 'contratos', 'antenas', 'sectoriales', 'servicios', 'reportes', 'usuarios'
 ];
 
 @Injectable({ providedIn: 'root' })

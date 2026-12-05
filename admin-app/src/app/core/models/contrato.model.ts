@@ -1,4 +1,5 @@
 export type StatusContrato = 'Activo' | 'Suspendido' | 'Cancelado';
+export const DIA_COBRO = 5;
 
 export interface Contrato {
   id: number;
@@ -18,8 +19,17 @@ export interface Contrato {
   fechaInicio?: string;
   finContrato?: string | null;
   diaCobro?: number;
-  observaciones?: string;
   status: StatusContrato;
+  /** IP del cliente en la antena a la que pertenece; servirá para manejar los cortes. */
+  ip?: string;
+  ineFrenteUrl?: string;
+  ineReversoUrl?: string;
+  reciboUrl?: string;
+  fotoCasaUrl?: string;
+  latitud?: number;
+  longitud?: number;
+  /** Nota para ubicar la casa, p. ej. "casa azul junto a la tienda". */
+  referencia?: string;
 }
 
 export interface CrearContratoRequest {
@@ -32,8 +42,18 @@ export interface CrearContratoRequest {
   fechaFin?: string;
   precio: number;
   status: string;
-  observaciones?: string;
+  ip?: string;
+  ineFrenteUrl?: string;
+  ineReversoUrl?: string;
+  reciboUrl?: string;
+  fotoCasaUrl?: string;
+  /** Cadena vacía borra la ubicación guardada. */
+  latitud?: number | '';
+  longitud?: number | '';
+  referencia?: string;
 }
+
+export type TipoArchivoContrato = 'foto-casa' | 'recibo-luz' | 'ine-frente' | 'ine-reverso';
 
 export interface FiltroContrato {
   fechaInicio?: string;

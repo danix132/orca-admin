@@ -73,7 +73,7 @@ describe('CorteClientesComponent', () => {
     expect(worksheet!.getRow(7).getCell(5).value).toBe('$900.00\nsep, oct, nov');
   });
 
-  it('exports only clients two or more months overdue and colors rows by overdue months', async () => {
+  it('exports clients from the first overdue month and colors rows by overdue months', async () => {
     const component = new CorteClientesComponent({} as unknown as ReportesService);
     component.data.set([1, 2, 3, 4].map(monthsAtraso => ({
       contratoId: monthsAtraso,
@@ -104,22 +104,26 @@ describe('CorteClientesComponent', () => {
     await workbook.xlsx.load(await blob.arrayBuffer());
     const worksheet = workbook.getWorksheet('Corte de clientes');
 
-    expect(String(worksheet!.getCell('A3').value)).toContain('2 o más meses de atraso: 3');
-    expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente 2');
-    const orangeFill = worksheet!.getRow(5).getCell(1).fill;
+    expect(String(worksheet!.getCell('A3').value)).toContain('Contratos con atraso: 4');
+    expect(worksheet!.getRow(5).getCell(1).value).toBe('Cliente 1');
+    const oneMonthFill = worksheet!.getRow(5).getCell(1).fill;
+    expect(oneMonthFill.type).toBe('pattern');
+    if (oneMonthFill.type === 'pattern') expect(oneMonthFill.fgColor?.argb).toBe('FFFFEB9C');
+    expect(worksheet!.getRow(6).getCell(1).value).toBe('Cliente 2');
+    const orangeFill = worksheet!.getRow(6).getCell(1).fill;
     expect(orangeFill.type).toBe('pattern');
     if (orangeFill.type === 'pattern') expect(orangeFill.fgColor?.argb).toBe('FFFFC000');
-    expect(worksheet!.getRow(6).getCell(1).value).toBe('Cliente 3');
-    const threeMonthFill = worksheet!.getRow(6).getCell(1).fill;
+    expect(worksheet!.getRow(7).getCell(1).value).toBe('Cliente 3');
+    const threeMonthFill = worksheet!.getRow(7).getCell(1).fill;
     expect(threeMonthFill.type).toBe('pattern');
     if (threeMonthFill.type === 'pattern') expect(threeMonthFill.fgColor?.argb).toBe('FFFF0000');
-    expect(worksheet!.getRow(7).getCell(1).value).toBe('Cliente 4');
-    const redFill = worksheet!.getRow(7).getCell(1).fill;
+    expect(worksheet!.getRow(8).getCell(1).value).toBe('Cliente 4');
+    const redFill = worksheet!.getRow(8).getCell(1).fill;
     expect(redFill.type).toBe('pattern');
     if (redFill.type === 'pattern') expect(redFill.fgColor?.argb).toBe('FFFF0000');
-    expect(worksheet!.getRow(6).getCell(1).font.color?.argb).toBe('FFFFFFFF');
     expect(worksheet!.getRow(7).getCell(1).font.color?.argb).toBe('FFFFFFFF');
-    expect(worksheet!.rowCount).toBe(7);
+    expect(worksheet!.getRow(8).getCell(1).font.color?.argb).toBe('FFFFFFFF');
+    expect(worksheet!.rowCount).toBe(8);
   });
 
   it('keeps newly encountered sectorials after the saved order', () => {
@@ -251,5 +255,63 @@ describe('CorteClientesComponent', () => {
     component.actualizarBusqueda('Cliente 12');
     expect(component.currentPage()).toBe(1);
     expect(component.filasPagina().map(row => row.contratoId)).toEqual([12]);
+  });
+
+  it('filters one, two and three-or-more overdue months, and combines selections', () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.data.set([1, 2, 3, 4].map(mesesAtraso => ({
+      contratoId: mesesAtraso,
+      clienteId: mesesAtraso,
+      clienteNombre: `Cliente ${mesesAtraso}`,
+      comunidad: 'Comunidad',
+      direccion: '',
+      telefono: '',
+      numeroContrato: `C-${mesesAtraso}`,
+      numeroAntena: '',
+      sectorialId: 1,
+      torreNombre: 'Torre',
+      antenaSectorial: 'Torre - Sectorial',
+      servicio: 'Servicio',
+      mensualidad: 100,
+      mesesAtraso,
+      mesesPendientes: Array.from({ length: mesesAtraso }, (_, index) => `mes ${index + 1}`),
+      adeudo: mesesAtraso * 100,
+    })));
+
+    component.actualizarFiltroMesesAtraso('un-mes', true);
+    expect(component.filasFiltradas().map(row => row.mesesAtraso)).toEqual([1]);
+
+    component.actualizarFiltroMesesAtraso('dos-meses', true);
+    component.actualizarFiltroMesesAtraso('tres-o-mas', true);
+    expect(component.filasFiltradas().map(row => row.mesesAtraso)).toEqual([1, 2, 3, 4]);
+
+    component.limpiarFiltros();
+    expect(component.filasFiltradas().map(row => row.mesesAtraso)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('finds report clients by full name despite inconsistent spacing', () => {
+    const component = new CorteClientesComponent({} as unknown as ReportesService);
+    component.data.set([{
+      contratoId: 921,
+      clienteId: 4,
+      clienteNombre: 'Rosario  Torres Zayas',
+      comunidad: '',
+      direccion: '',
+      telefono: '',
+      numeroContrato: 'C-921',
+      numeroAntena: '',
+      sectorialId: 1,
+      torreNombre: 'El cerro',
+      antenaSectorial: 'El cerro - sec 01',
+      servicio: 'Servicio 300',
+      mensualidad: 300,
+      mesesAtraso: 1,
+      mesesPendientes: ['oct'],
+      adeudo: 300,
+    }]);
+
+    component.actualizarBusqueda('Rosario Torres Zayas');
+
+    expect(component.filasFiltradas().map(row => row.contratoId)).toEqual([921]);
   });
 });

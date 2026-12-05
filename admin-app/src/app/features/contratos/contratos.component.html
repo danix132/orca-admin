@@ -4,28 +4,57 @@
       <h2 class="page-title">Contratos</h2>
       <span class="text-muted small">Gestión de contratos de servicios</span>
     </div>
-    <button class="btn btn-primary" (click)="openNew()">
-      <i class="bi bi-plus-lg me-1"></i>Nuevo +
-    </button>
+    <div class="d-flex gap-2 flex-wrap">
+      <button class="btn btn-outline-warning" type="button" (click)="showDuplicados.set(true)">
+        <i class="bi bi-people me-1"></i>Nombres repetidos <span class="badge bg-warning text-dark ms-1">{{ clientesDuplicados().length }}</span>
+      </button>
+      <button class="btn btn-primary" type="button" (click)="openNew()"><i class="bi bi-plus-lg me-1"></i>Nuevo +</button>
+    </div>
   </div>
 
   <!-- Filtros -->
   <div class="card-container mb-3">
     <div class="row g-2 align-items-end">
-      <div class="col-md-5">
-        <label class="form-label small">Buscar cliente / contrato</label>
-        <input type="text" class="form-control form-control-sm" placeholder="Nombre o número de contrato..."
+      <div class="col-md-3">
+        <label class="form-label small">Buscar cliente / contrato / IP</label>
+        <input type="text" class="form-control form-control-sm" placeholder="Nombre, contrato, IP o referencia..."
                [(ngModel)]="filtroSearch" (input)="aplicarFiltro()" />
       </div>
-      <div class="col-md-3">
+      <div class="col-md-2">
+        <label class="form-label small" for="filtro-servicio">Servicio</label>
+        <select id="filtro-servicio" class="form-select form-select-sm" [(ngModel)]="filtroServicio" (change)="aplicarFiltro()" aria-label="Filtro de servicio">
+          <option [ngValue]="0">Todos</option>
+          @for (s of servicios(); track s.id) {
+            <option [ngValue]="s.id">{{ s.nombre }} - ${{ s.precio }} ({{ contratosPorServicio().get(s.id) ?? 0 }})</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-2">
         <label class="form-label small">Status</label>
         <select class="form-select form-select-sm" [(ngModel)]="filtroStatus" (change)="aplicarFiltro()" aria-label="Filtro de status">
           <option value="">Todos</option>
           @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
         </select>
       </div>
+      <div class="col-md-2">
+        <label class="form-label small" for="filtro-documento">Documento faltante</label>
+        <select id="filtro-documento" class="form-select form-select-sm" [(ngModel)]="filtroDocumento" (change)="aplicarFiltro()" aria-label="Filtro de documento faltante">
+          <option value="todos">Todos</option>
+          <option value="cualquiera">Cualquiera faltante</option>
+          @for (doc of documentosConfig; track doc.clave) { <option [value]="doc.clave">{{ doc.etiqueta }}</option> }
+          <option value="ubicacion">Ubicación</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small" for="filtro-ubicacion">Ubicación</label>
+        <select id="filtro-ubicacion" class="form-select form-select-sm" [(ngModel)]="filtroUbicacion" (change)="aplicarFiltro()" aria-label="Filtro de ubicación">
+          <option value="todos">Todas</option>
+          <option value="con">Con ubicación</option>
+          <option value="sin">Sin ubicación</option>
+        </select>
+      </div>
       <div class="col-md-auto">
-        <button class="btn btn-outline-secondary btn-sm" (click)="filtroSearch=''; filtroStatus=''; aplicarFiltro()">
+        <button class="btn btn-outline-secondary btn-sm" (click)="filtroSearch=''; filtroStatus=''; filtroServicio=0; filtroDocumento='todos'; filtroUbicacion='todos'; aplicarFiltro()">
           <i class="bi bi-x-circle me-1"></i>Limpiar
         </button>
       </div>
@@ -46,8 +75,9 @@
           <thead class="table-light">
             <tr>
               <th>No. Contrato</th><th>Cliente</th><th>Servicio</th>
-              <th>Antena</th><th>Sectorial</th><th>Precio</th>
+              <th>Antena / sectorial</th><th>IP</th><th>Precio</th>
               <th>Día cobro</th><th>Inicio</th><th>Status</th>
+              <th>Docs y ubicación</th>
               <th class="text-end">Acciones</th>
             </tr>
           </thead>
@@ -57,12 +87,37 @@
                 <td class="fw-semibold text-primary">{{ c.numeroContrato }}</td>
                 <td>{{ getClienteNombre(c.clienteId) }}</td>
                 <td>{{ getServicioNombre(c.servicioId) }}</td>
-                <td class="small">{{ c.antenaNombre || getAntenaNombre(c.antenaId) }}</td>
-                <td class="small">{{ c.sectorialNombre || getSectorialNombre(c.sectorialId, c.antenaId) }}</td>
+                <td class="small">
+                  @if (c.antenaNombre || c.sectorialNombre) {
+                    <div>{{ c.antenaNombre || getAntenaNombre(c.antenaId) }}</div>
+                    <div class="text-muted">{{ c.sectorialNombre || getSectorialNombre(c.sectorialId, c.antenaId) }}</div>
+                  } @else {
+                    <span class="text-muted">Sin asignar</span>
+                  }
+                </td>
+                <td class="small text-nowrap">{{ c.ip || '-' }}</td>
                 <td>${{ c.precio | number:'1.2-2' }}</td>
                 <td class="text-center">{{ c.diaCobro }}</td>
-                  <td class="small">{{ c.fechaInicio | date:'dd/MM/yyyy' }}</td>
+                  <td class="small">{{ formatearFechaContrato(c.fechaInicio) }}</td>
                 <td><span class="badge {{ statusClass(c.status) }}">{{ c.status }}</span></td>
+                <td>
+                  <div class="d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-link p-0"
+                            [class.text-success]="tieneUbicacion(c)" [class.text-secondary]="!tieneUbicacion(c)"
+                            (click)="verUbicacion(c)" [title]="tituloUbicacion(c)"
+                            aria-label="Ver ubicación y referencia">
+                      <i class="bi bi-geo-alt-fill fs-5"></i>
+                    </button>
+                    @for (doc of documentosConfig; track doc.clave) {
+                      @if (c[doc.campo]) {
+                        <button type="button" class="btn btn-sm btn-link p-0 {{ doc.color }}"
+                                (click)="verDocumento(c, doc.clave)" [title]="doc.etiqueta" [attr.aria-label]="doc.etiqueta">
+                          <i class="bi {{ doc.icono }} fs-5"></i>
+                        </button>
+                      }
+                    }
+                  </div>
+                </td>
                 <td class="text-end">
                   <app-action-dropdown (actionClick)="onAction($event, c)"></app-action-dropdown>
                 </td>
@@ -82,96 +137,267 @@
 
 <!-- Modal -->
 <app-modal [visible]="showModal()" [title]="editingId() ? 'Editar Contrato' : 'Nuevo Contrato'"
-           (closed)="showModal.set(false)">
-  <form [formGroup]="form" (ngSubmit)="save()">
-    <div class="row g-3">
-      <div class="col-md-12">
-        <label class="form-label fw-semibold" for="cliente-select">Cliente <span class="text-danger">*</span></label>
-        <select id="cliente-select" class="form-select" formControlName="clienteId"
-          [class.is-invalid]="hasError('clienteId','min')" aria-required="true">
-          <option [value]="0">-- Seleccione --</option>
-          @for (c of clientes(); track c.id) { <option [value]="c.id">{{ c.nombre }} {{ c.apellidos }}</option> }
-        </select>
-        <div class="invalid-feedback">Seleccione un cliente.</div>
-      </div>
+           width="960px" [fixedLayout]="true" (closed)="showModal.set(false)">
+  <form class="contract-form" [formGroup]="form" (ngSubmit)="save()">
+    <ul class="nav nav-tabs contract-form-tabs" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" type="button" data-bs-toggle="tab" data-bs-target="#contrato-datos" role="tab">Datos</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#contrato-red" role="tab">Red</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#contrato-ubicacion" role="tab">Ubicación</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" type="button" data-bs-toggle="tab" data-bs-target="#contrato-documentos" role="tab">Documentos</button>
+      </li>
+    </ul>
 
-      <div class="col-md-6">
-        <label class="form-label fw-semibold" for="servicio-select">Servicio <span class="text-danger">*</span></label>
-        <select id="servicio-select" class="form-select" formControlName="servicioId"
-          [class.is-invalid]="hasError('servicioId','min')" aria-required="true">
-          <option [value]="0">-- Seleccione --</option>
-          @for (s of servicios(); track s.id) { <option [value]="s.id">{{ s.nombre }} - ${{ s.precio }}/mo</option> }
-        </select>
-        <div class="invalid-feedback">Seleccione un servicio.</div>
-      </div>
+    <div class="tab-content contract-form-tab-content">
+      <div class="tab-pane fade show active" id="contrato-datos" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label class="form-label fw-semibold" for="cliente-select">Cliente <span class="text-danger">*</span></label>
+            <select id="cliente-select" class="form-select" formControlName="clienteId"
+                    [class.is-invalid]="hasError('clienteId','min')" aria-required="true">
+              <option [value]="0">-- Seleccione --</option>
+              @for (c of clientes(); track c.id) { <option [value]="c.id">{{ c.nombre }} {{ c.apellidos }}</option> }
+            </select>
+            <div class="invalid-feedback">Seleccione un cliente.</div>
+          </div>
 
-      <div class="col-md-6">
-        <label class="form-label fw-semibold" for="precio-input">Precio mensual <span class="text-danger">*</span></label>
-        <div class="input-group">
-          <span class="input-group-text">$</span>
-          <input id="precio-input" type="number" class="form-control" formControlName="precio" min="0" step="0.01" aria-required="true" />
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" for="status-select">Status</label>
+            <select id="status-select" class="form-select" formControlName="status" (change)="onStatusChange()">
+              @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </div>
+
+          <div class="col-md-8">
+            <label class="form-label fw-semibold" for="servicio-select">Servicio <span class="text-danger">*</span></label>
+            <select id="servicio-select" class="form-select" formControlName="servicioId"
+                    [class.is-invalid]="hasError('servicioId','min')" aria-required="true">
+              <option [value]="0">-- Seleccione --</option>
+              @for (s of servicios(); track s.id) { <option [value]="s.id">{{ s.nombre }} - ${{ s.precio }}/mo</option> }
+            </select>
+            <div class="invalid-feedback">Seleccione un servicio.</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" for="precio-input">Precio mensual <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <span class="input-group-text">$</span>
+              <input id="precio-input" type="number" class="form-control" formControlName="precio" min="0" step="0.01" aria-required="true" />
+            </div>
+            <div class="invalid-feedback">Precio inválido.</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" for="diaCobro-input">Día de cobro <span class="text-danger">*</span></label>
+            <input id="diaCobro-input" type="number" class="form-control" formControlName="diaCobro" min="1" max="31"
+                   [class.is-invalid]="hasError('diaCobro','min') || hasError('diaCobro','max')" aria-required="true" readonly />
+            <div class="invalid-feedback">Día inválido (1–31).</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" for="fechaInicio-input">Fecha inicio <span class="text-danger">*</span></label>
+            <input id="fechaInicio-input" type="date" class="form-control" formControlName="fechaInicio"
+                   [class.is-invalid]="hasError('fechaInicio','required')" aria-required="true" />
+            <div class="invalid-feedback">Requerido.</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold" for="fechaFin-input">Fecha fin</label>
+            <input id="fechaFin-input" type="date" class="form-control" formControlName="fechaFin" />
+          </div>
         </div>
-        <div class="invalid-feedback">Precio inválido.</div>
       </div>
 
-      <div class="col-md-6">
-        <label class="form-label fw-semibold" for="antena-select">Antena <span class="text-danger">*</span></label>
-        <select id="antena-select" class="form-select" formControlName="antenaId"
-          [class.is-invalid]="hasError('antenaId','min')" aria-required="true">
-          <option [value]="0">-- Seleccione --</option>
-          @for (a of antenas(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
-        </select>
-        <div class="invalid-feedback">Seleccione una antena.</div>
+      <div class="tab-pane fade" id="contrato-red" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="antena-select">Antena @if (!sinRedAsignada()) { <span class="text-danger">*</span> }</label>
+            <select id="antena-select" class="form-select" formControlName="antenaId"
+                    [class.is-invalid]="hasError('antenaId','min')" [attr.aria-required]="!sinRedAsignada()">
+              <option [value]="0">-- Seleccione --</option>
+              @for (a of antenas(); track a.id) { <option [value]="a.id">{{ a.nombre }}</option> }
+            </select>
+            <div class="invalid-feedback">Seleccione una antena.</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="sectorial-select">Sectorial @if (!sinRedAsignada()) { <span class="text-danger">*</span> }</label>
+            <select id="sectorial-select" class="form-select" formControlName="sectorialId"
+                    [class.is-invalid]="hasError('sectorialId','min')" [attr.aria-required]="!sinRedAsignada()">
+              <option [value]="0">-- Seleccione --</option>
+              @for (s of sectorialsFiltered(); track s.id) { <option [value]="s.id">{{ s.nombre }} ({{ s.antenaNombre || s.antena || s.name || '' }})</option> }
+            </select>
+            <div class="invalid-feedback">Seleccione una sectorial.</div>
+          </div>
+
+          @if (sinRedAsignada()) {
+            <div class="col-12">
+              <small class="text-muted">Este contrato no tiene antena ni sectorial asignadas. Puedes guardar los cambios y asignarlas después.</small>
+            </div>
+          }
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="ip-input">IP del cliente</label>
+            <input id="ip-input" type="text" class="form-control" formControlName="ip" autocomplete="off"
+                   placeholder="Ej. 192.168.1.25" [class.is-invalid]="hasError('ip','ipv4')" />
+            <div class="invalid-feedback">IP no válida. Usa el formato 192.168.1.25.</div>
+            <small class="text-muted">IP del equipo del cliente en la red asignada.</small>
+          </div>
+        </div>
       </div>
 
-      <div class="col-md-6">
-        <label class="form-label fw-semibold" for="sectorial-select">Sectorial <span class="text-danger">*</span></label>
-        <select id="sectorial-select" class="form-select" formControlName="sectorialId"
-          [class.is-invalid]="hasError('sectorialId','min')" aria-required="true">
-          <option [value]="0">-- Seleccione --</option>
-          @for (s of sectorialsFiltered(); track s.id) { <option [value]="s.id">{{ s.nombre }} ({{ s.antenaNombre || s.antena || s.name || '' }})</option> }
-        </select>
-        <div class="invalid-feedback">Seleccione una sectorial.</div>
+      <div class="tab-pane fade" id="contrato-ubicacion" role="tabpanel">
+        <div class="row g-3">
+          <div class="col-12">
+            <p class="text-muted small mb-2">Haz clic en el mapa para marcar dónde está instalado este contrato.</p>
+            @if (showModal()) {
+              <app-map-picker
+                [latitude]="selectedLat()"
+                [longitude]="selectedLng()"
+                (locationChange)="onLocationChange($event)">
+              </app-map-picker>
+            }
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="contrato-coordenadas">Coordenadas</label>
+            <input id="contrato-coordenadas" type="text" class="form-control"
+                   [class.is-invalid]="coordenadasInvalidas()"
+                   [value]="coordenadasTexto()"
+                   (input)="onCoordinatesChange($event)"
+                   autocomplete="off"
+                   placeholder="26.0715, -108.7742" />
+            @if (coordenadasInvalidas()) {
+              <div class="invalid-feedback d-block">No se reconocen las coordenadas.</div>
+            } @else {
+              <small class="text-muted">También acepta coordenadas pegadas desde Google Maps.</small>
+            }
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="contrato-referencia">Referencia de la casa</label>
+            <textarea id="contrato-referencia" class="form-control" rows="2" maxlength="500" formControlName="referencia"
+                      placeholder="Ej. casa azul junto a la tienda"></textarea>
+            <small class="text-muted">Ayuda a ubicar al cliente en el corte y en la tabla.</small>
+          </div>
+        </div>
       </div>
 
-      <div class="col-md-4">
-        <label class="form-label fw-semibold" for="diaCobro-input">Día de cobro <span class="text-danger">*</span></label>
-        <input id="diaCobro-input" type="number" class="form-control" formControlName="diaCobro" min="1" max="31"
-               [class.is-invalid]="hasError('diaCobro','min') || hasError('diaCobro','max')" aria-required="true" />
-        <div class="invalid-feedback">Día inválido (1–31).</div>
+      <div class="tab-pane fade" id="contrato-documentos" role="tabpanel">
+        <div class="row g-3">
+          @for (doc of documentosConfig; track doc.clave) {
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" [for]="'contrato-doc-' + doc.clave">{{ doc.etiqueta }}</label>
+              <input [id]="'contrato-doc-' + doc.clave" type="file" class="form-control" accept="image/*"
+                     (change)="onFileSelect($event, doc.clave)" #archivoInput [attr.aria-label]="doc.etiqueta" />
+              @if (documentos()[doc.clave].vista; as vista) {
+                <div class="mt-2 position-relative">
+                  <img [src]="vista" [alt]="doc.etiqueta" class="img-thumbnail preview-image">
+                  <button type="button" class="btn btn-sm btn-danger remove-image-btn"
+                          title="Eliminar imagen" [attr.aria-label]="'Eliminar ' + doc.etiqueta"
+                          (click)="removeFile(doc.clave); archivoInput.value = ''">
+                    <i class="bi bi-x"></i>
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
       </div>
-
-      <div class="col-md-4">
-        <label class="form-label fw-semibold" for="fechaInicio-input">Fecha inicio <span class="text-danger">*</span></label>
-        <input id="fechaInicio-input" type="date" class="form-control" formControlName="fechaInicio"
-               [class.is-invalid]="hasError('fechaInicio','required')" aria-required="true" />
-        <div class="invalid-feedback">Requerido.</div>
-      </div>
-
-      <div class="col-md-4">
-        <label class="form-label fw-semibold" for="fechaFin-input">Fecha fin</label>
-        <input id="fechaFin-input" type="date" class="form-control" formControlName="fechaFin" />
-      </div>
-
-      <div class="col-md-12">
-        <label class="form-label fw-semibold" for="status-select">Status</label>
-        <select id="status-select" class="form-select" formControlName="status">
-          @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
-        </select>
-      </div>
-
-      <div class="col-md-12">
-        <label class="form-label fw-semibold" for="observaciones-text">Observaciones</label>
-        <textarea id="observaciones-text" class="form-control" formControlName="observaciones" rows="2"></textarea>
-      </div>
-
     </div>
-    <div class="d-flex gap-2 justify-content-end mt-4">
+
+    <div class="d-flex gap-2 justify-content-end contract-form-footer">
       <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
-      <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Guardar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="form.invalid || guardando()">
+        {{ guardando() ? 'Guardando...' : 'Guardar' }}
+      </button>
     </div>
   </form>
 </app-modal>
 
-<app-confirm-dialog [visible]="showConfirm()" message="¿Eliminar este contrato?"
+<app-modal [visible]="showDuplicados()" title="Clientes con nombre repetido" width="820px" (closed)="showDuplicados.set(false)">
+  @if (clientesDuplicados().length === 0) {
+    <p class="text-muted mb-0">No se encontraron clientes con nombres repetidos.</p>
+  } @else {
+    <p class="text-muted small">Coincidencias agrupadas sin distinguir mayúsculas, acentos o espacios repetidos.</p>
+    <div class="duplicate-groups">
+      @for (grupo of clientesDuplicados(); track grupo.clave) {
+        <section class="duplicate-group">
+          <div class="duplicate-group__header"><strong>{{ grupo.nombre }}</strong><span>{{ grupo.clientes.length }} registros</span></div>
+          @for (item of grupo.clientes; track item.cliente.id) {
+            <div class="duplicate-client">
+              <span class="duplicate-client__identity">#{{ item.cliente.id }} · {{ item.cliente.comunidad || 'Sin comunidad' }}</span>
+              @if (item.contratos.length) {
+                <div class="duplicate-client__contracts">
+                  @for (contrato of item.contratos; track contrato.id) {
+                    <span class="badge text-bg-light border">{{ contrato.numeroContrato || 'C-' + contrato.id }} · {{ contrato.status }}</span>
+                  }
+                </div>
+              } @else {
+                <span class="text-muted small">Sin contratos</span>
+              }
+            </div>
+          }
+        </section>
+      }
+    </div>
+  }
+</app-modal>
+
+<app-confirm-dialog [visible]="showConfirm()"
+                    message="¿Eliminar este contrato? Se borrarán también todos sus pagos y no se podrá recuperar. Para apagarlo sin perder datos, cambia su Status a Suspendido."
                     (confirmed)="confirmDelete()" (cancelled)="showConfirm.set(false)"></app-confirm-dialog>
+
+<!-- Visor de documentos -->
+<app-modal [visible]="showDocsModal()"
+           [title]="docActualTitulo() + ' - ' + (contratoActual()?.numeroContrato || '')"
+           width="700px" (closed)="showDocsModal.set(false)">
+  <div class="text-center">
+    @if (docActualUrl()) {
+      <img [src]="docActualUrl()" alt="Documento del contrato" class="img-fluid rounded shadow-sm img-max-500">
+    } @else {
+      <p class="text-muted">No hay imagen disponible</p>
+    }
+  </div>
+  <div class="d-flex gap-2 justify-content-center mt-3">
+    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="copiarUrlDocumento()">
+      <i class="bi bi-clipboard me-1"></i>Copiar URL
+    </button>
+  </div>
+</app-modal>
+
+<!-- Ubicación y referencia del contrato -->
+<app-modal [visible]="showUbicacionModal()"
+           [title]="'Ubicación y referencia - ' + (contratoActual()?.numeroContrato || '')"
+           width="700px" (closed)="showUbicacionModal.set(false)">
+  @if (contratoActual(); as c) {
+    <pre class="ubicacion-modelo bg-light border rounded p-3 mb-3">{{ textoUbicacion() }}</pre>
+    <div class="d-flex gap-2 flex-wrap mb-3">
+      <button type="button" class="btn btn-sm btn-success" (click)="copiarDatosUbicacion()">
+        <i class="bi bi-clipboard-check me-1"></i>Copiar todo
+      </button>
+      @if (tieneUbicacion(c)) {
+        <a [href]="'https://www.google.com/maps?q=' + c.latitud + ',' + c.longitud"
+           target="_blank" rel="noopener" class="btn btn-sm btn-primary">
+          <i class="bi bi-google me-1"></i>Abrir en Google Maps
+        </a>
+        <a [href]="'https://www.google.com/maps/dir/?api=1&destination=' + c.latitud + ',' + c.longitud"
+           target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+          <i class="bi bi-sign-turn-right me-1"></i>Cómo llegar
+        </a>
+      }
+    </div>
+    @if (!tieneUbicacion(c)) {
+      <p class="mb-0 text-muted small">Este contrato aún no tiene ubicación en el mapa.</p>
+    }
+    @if (showUbicacionModal() && tieneUbicacion(c)) {
+      <app-map-picker [latitude]="c.latitud ?? null" [longitude]="c.longitud ?? null" [readonly]="true"></app-map-picker>
+    }
+  }
+</app-modal>

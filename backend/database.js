@@ -38,6 +38,8 @@ async function initDatabase() {
   await conn.ping();
   conn.release();
   await ensureHouseReferenceColumn(pool);
+  await ensureNetworkCatalogColumns(pool);
+  await ensureContractMediaColumns(pool);
   return pool;
 }
 
@@ -52,4 +54,91 @@ async function ensureHouseReferenceColumn(db) {
   }
 }
 
-module.exports = { initDatabase, ensureHouseReferenceColumn };
+async function ensureNetworkCatalogColumns(db) {
+  const columns = [
+    ['antennas', 'location', 'VARCHAR(255) NULL'],
+    ['antennas', 'coordinates', 'VARCHAR(100) NULL'],
+    ['antennas_sectorials', 'frequency', 'VARCHAR(100) NULL'],
+    ['antennas_sectorials', 'description', 'TEXT NULL'],
+  ];
+
+  for (const [table, column, definition] of columns) {
+    const [existing] = await db.query(`SHOW COLUMNS FROM ${table} LIKE '${column}'`);
+    if (existing.length > 0) continue;
+
+    try {
+      await db.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    } catch (error) {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    }
+  }
+}
+
+// Documentos, ubicación, referencia de la casa e IP viven en el contrato porque un cliente puede tener varios.
+const CONTRACT_MEDIA_COLUMNS = [
+  ['photo', "VARCHAR(255) NOT NULL DEFAULT ''"],
+  ['bill', "VARCHAR(255) NOT NULL DEFAULT ''"],
+  ['ine1', "VARCHAR(255) NOT NULL DEFAULT ''"],
+  ['ine2', "VARCHAR(255) NOT NULL DEFAULT ''"],
+  ['latitude', "VARCHAR(150) NOT NULL DEFAULT ''"],
+  ['longitude', "VARCHAR(150) NOT NULL DEFAULT ''"],
+  ['ip_address', 'VARCHAR(45) NULL'],
+  ['house_reference', 'TEXT NULL'],
+];
+const CONTRACT_MEDIA_BACKFILL = 'contract_media_from_customers_v1';
+const CONTRACT_REFERENCE_BACKFILL = 'contract_house_reference_from_customers_v1';
+
+async function ensureContractMediaColumns(db) {
+  const [existing] = await db.query('SHOW COLUMNS FROM customers_contracts');
+  const present = new Set(existing.map(column => column.Field));
+  const missing = CONTRACT_MEDIA_COLUMNS.filter(([column]) => !present.has(column));
+
+  if (missing.length > 0) {
+    try {
+      await db.query(`ALTER TABLE customers_contracts ${missing.map(([column, definition]) => `ADD COLUMN ${column} ${definition}`).join(', ')}`);
+    } catch (error) {
+      if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+    }
+  }
+
+  await copyCustomerDataToContracts(db);
+}
+
+async function runOnce(db, name, migrate) {
+  const [done] = await db.query('SELECT name FROM app_migrations WHERE name = ?', [name]);
+  if (done.length > 0) return;
+
+  await migrate();
+  await db.query('INSERT INTO app_migrations (name) VALUES (?)', [name]);
+}
+
+// Cada copia se ejecuta una sola vez: cada contrato conserva lo que tenía su cliente.
+async function copyCustomerDataToContracts(db) {
+  await db.query('CREATE TABLE IF NOT EXISTS app_migrations (name VARCHAR(100) NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+
+  await runOnce(db, CONTRACT_MEDIA_BACKFILL, async () => {
+    await db.query(
+      `UPDATE customers_contracts cc
+       JOIN customers c ON c.id = cc.customer_id
+       SET cc.photo = c.photo, cc.bill = c.bill, cc.ine1 = c.ine1, cc.ine2 = c.ine2
+       WHERE cc.photo = '' AND cc.bill = '' AND cc.ine1 = '' AND cc.ine2 = ''`
+    );
+    await db.query(
+      `UPDATE customers_contracts cc
+       JOIN customers c ON c.id = cc.customer_id
+       SET cc.latitude = c.latitude, cc.longitude = c.longitude
+       WHERE cc.latitude = '' AND cc.longitude = ''`
+    );
+  });
+
+  await runOnce(db, CONTRACT_REFERENCE_BACKFILL, async () => {
+    await db.query(
+      `UPDATE customers_contracts cc
+       JOIN customers c ON c.id = cc.customer_id
+       SET cc.house_reference = c.house_reference
+       WHERE cc.house_reference IS NULL`
+    );
+  });
+}
+
+module.exports = { initDatabase, ensureHouseReferenceColumn, ensureNetworkCatalogColumns, ensureContractMediaColumns };

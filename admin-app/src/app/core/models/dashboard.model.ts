@@ -14,6 +14,17 @@ export interface DashboardResumen {
   totalNetoDia: number;
 }
 
+export interface DashboardMapaCliente {
+  /** Un cliente con varios contratos aparece una vez por cada contrato con ubicación. */
+  contratoId?: number;
+  clienteId: number;
+  clienteNombre: string;
+  latitud: number;
+  longitud: number;
+  torreId: number;
+  torreNombre: string;
+}
+
 export interface KpiCard {
   titulo: string;
   valor: number | string;

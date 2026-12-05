@@ -2,8 +2,14 @@
   <div class="page-header">
     <div>
       <h2 class="page-title">Grupos</h2>
-      <span class="text-muted small">Datos leídos desde MySQL</span>
+      <span class="text-muted small">Agrupaciones de usuarios heredadas del sistema anterior (solo consulta)</span>
     </div>
+  </div>
+
+  <div class="alert alert-info small py-2 mb-3" role="note">
+    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+    Un grupo reúne usuarios del sistema anterior; aquí solo se consulta cuántos usuarios tiene cada uno.
+    Los permisos se asignan en <strong>Accesos</strong> y los tipos de usuario en <strong>Roles</strong>.
   </div>
 
   <div class="table-container">
@@ -12,7 +18,7 @@
         <div class="spinner-border text-primary" role="status"></div>
       </div>
     } @else if (grupos().length === 0) {
-      <div class="p-4 text-muted">No se encontraron grupos.</div>
+      <div class="p-4 text-muted">No hay grupos registrados. No es necesario crearlos: los permisos se asignan en Accesos.</div>
     } @else {
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">

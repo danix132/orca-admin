@@ -29,7 +29,7 @@ export class ReportePagosComponent implements OnInit {
     { value: 'Tarjeta', label: 'Tarjeta de crédito o débito' },
   ];
 
-  filtro: FiltroReportePagos = { mes: '', anio: undefined, formaPago: undefined, antenaId: undefined, sectorialId: undefined };
+  filtro: FiltroReportePagos = { mes: '', anio: undefined, estatus: undefined, formaPago: undefined, antenaId: undefined, sectorialId: undefined };
 
   constructor(
     private readonly reportesService: ReportesService,
@@ -70,8 +70,6 @@ export class ReportePagosComponent implements OnInit {
       Cliente: r.clienteNombre,
       Antena_Sectorial: r.antenaSectorial || '',
       Contratos: r.contratos,
-      Pagos: r.totalPagos,
-      Total_Pagado: r.totalPagado,
       Adeudo_Mes_Actual: r.adeudo,
     }));
     const workbook = new ExcelJS.Workbook();
@@ -80,8 +78,6 @@ export class ReportePagosComponent implements OnInit {
       { header: 'Cliente', key: 'Cliente' },
       { header: 'Antena_Sectorial', key: 'Antena_Sectorial' },
       { header: 'Contratos', key: 'Contratos' },
-      { header: 'Pagos', key: 'Pagos' },
-      { header: 'Total_Pagado', key: 'Total_Pagado' },
       { header: 'Adeudo_Mes_Actual', key: 'Adeudo_Mes_Actual' },
     ];
     worksheet.addRows(rows);

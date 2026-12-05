@@ -2,8 +2,11 @@
   <div class="page-header">
     <div>
       <h2 class="page-title">Roles</h2>
-      <span class="text-muted small">Datos leídos desde MySQL</span>
+      <span class="text-muted small">Tipos de usuario que se asignan en Accesos</span>
     </div>
+    <button class="btn btn-primary" type="button" (click)="openNew()">
+      <i class="bi bi-plus-lg me-1"></i>Nuevo rol
+    </button>
   </div>
 
   <div class="table-container">
@@ -45,3 +48,24 @@
     }
   </div>
 </div>
+
+<app-modal [visible]="showModal()" title="Nuevo rol" (closed)="showModal.set(false)">
+  <form (ngSubmit)="guardar()">
+    <div class="mb-3">
+      <label class="form-label fw-semibold" for="rol-nombre">Nombre <span class="text-danger">*</span></label>
+      <input id="rol-nombre" type="text" class="form-control" name="nombre" [(ngModel)]="nuevoNombre" required />
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold" for="rol-descripcion">Descripción</label>
+      <textarea id="rol-descripcion" class="form-control" name="descripcion" rows="2" [(ngModel)]="nuevaDescripcion"></textarea>
+    </div>
+    <div class="form-check mb-3">
+      <input id="rol-activo" class="form-check-input" type="checkbox" name="activo" [(ngModel)]="nuevoActivo" />
+      <label class="form-check-label" for="rol-activo">Activo</label>
+    </div>
+    <div class="d-flex gap-2 justify-content-end">
+      <button type="button" class="btn btn-outline-secondary" (click)="showModal.set(false)">Cancelar</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()">Guardar</button>
+    </div>
+  </form>
+</app-modal>

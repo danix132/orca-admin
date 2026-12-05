@@ -5,10 +5,12 @@ import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } fro
 import { catchError, forkJoin, of } from 'rxjs';
 import { CorteCliente } from '../../../core/models/reporte.model';
 import { ReportesService } from '../../../core/services/reportes.service';
+import { matchesSearchTerms } from '../../../shared/utils/search.util';
 import { ModalComponent } from '../../../shared/components/modal/modal.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 type CorteColumnKey = keyof CorteCliente;
+type FiltroMesesAtraso = 'un-mes' | 'dos-meses' | 'tres-o-mas';
 
 interface CorteColumn {
   key: CorteColumnKey;
@@ -50,6 +52,7 @@ export class CorteClientesComponent implements OnInit {
   readonly busqueda = signal('');
   readonly comunidadFiltro = signal('');
   readonly antenaFiltro = signal('');
+  readonly filtroMesesAtraso = signal<Set<FiltroMesesAtraso>>(new Set());
   readonly ordenSectoriales = signal<number[]>([]);
   readonly ordenSectorialesBorrador = signal<number[]>([]);
   readonly torreSeleccionada = signal('');
@@ -75,14 +78,21 @@ export class CorteClientesComponent implements OnInit {
   readonly torreSeleccionadaNombre = computed(() => this.torresEnEdicion().find(torre => torre.id === this.torreSeleccionada())?.nombre ?? '');
   readonly sectorialesEnEdicion = computed(() => this.sectorialesBorrador().filter(sectorial => sectorial.torreKey === this.torreSeleccionada()));
   readonly filasFiltradas = computed(() => {
-    const term = this.busqueda().trim().toLocaleLowerCase();
     const community = this.comunidadFiltro();
     const antenna = this.antenaFiltro();
+    const monthsFilter = this.filtroMesesAtraso();
     const posiciones = new Map(this.ordenSectoriales().map((id, index) => [id, index]));
     return this.data().filter(row => {
-      const matchesTerm = !term || [row.clienteNombre, row.telefono, row.numeroContrato, row.numeroAntena]
-        .some(value => value?.toLocaleLowerCase().includes(term));
-      return matchesTerm && (!community || row.comunidad === community) && (!antenna || row.antenaSectorial === antenna);
+      const matchesTerm = matchesSearchTerms(
+        [row.clienteNombre, row.telefono, row.numeroContrato, row.numeroAntena],
+        this.busqueda(),
+      );
+      const matchesMonths = monthsFilter.size === 0
+        || (monthsFilter.has('un-mes') && row.mesesAtraso === 1)
+        || (monthsFilter.has('dos-meses') && row.mesesAtraso === 2)
+        || (monthsFilter.has('tres-o-mas') && row.mesesAtraso >= 3);
+      return matchesTerm && matchesMonths && (!community || row.comunidad === community)
+        && (!antenna || row.antenaSectorial === antenna);
     }).sort((a, b) => {
       const posicionA = posiciones.get(a.sectorialId) ?? Number.MAX_SAFE_INTEGER;
       const posicionB = posiciones.get(b.sectorialId) ?? Number.MAX_SAFE_INTEGER;
@@ -164,10 +174,19 @@ export class CorteClientesComponent implements OnInit {
     this.currentPage.set(1);
   }
 
+  actualizarFiltroMesesAtraso(filtro: FiltroMesesAtraso, checked: boolean): void {
+    const selected = new Set(this.filtroMesesAtraso());
+    if (checked) selected.add(filtro);
+    else selected.delete(filtro);
+    this.filtroMesesAtraso.set(selected);
+    this.currentPage.set(1);
+  }
+
   limpiarFiltros(): void {
     this.busqueda.set('');
     this.comunidadFiltro.set('');
     this.antenaFiltro.set('');
+    this.filtroMesesAtraso.set(new Set());
     this.currentPage.set(1);
   }
 
@@ -303,7 +322,7 @@ export class CorteClientesComponent implements OnInit {
 
   async exportar(): Promise<void> {
     const columns = this.columnas;
-    const filasExportadas = this.filasFiltradas().filter(row => row.mesesAtraso >= 2);
+    const filasExportadas = this.filasFiltradas();
     const adeudoExportado = filasExportadas.reduce((total, row) => total + row.adeudo, 0);
 
     const printedAt = new Date();
@@ -316,7 +335,7 @@ export class CorteClientesComponent implements OnInit {
 
     worksheet.addRow(['LISTA DE CORTE DE CLIENTES']);
     worksheet.addRow([`Fecha de impresión: ${this.formatearFecha(printedAt)}`]);
-    worksheet.addRow([`Contratos con 2 o más meses de atraso: ${filasExportadas.length} | Adeudo estimado: ${this.formatearMoneda(adeudoExportado)}`]);
+    worksheet.addRow([`Contratos con atraso: ${filasExportadas.length} | Adeudo estimado: ${this.formatearMoneda(adeudoExportado)}`]);
     const header = worksheet.addRow(columns.map(column => column.label));
     header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
@@ -337,8 +356,8 @@ export class CorteClientesComponent implements OnInit {
           return String(row[column.key] ?? '');
         }));
         excelRow.height = 30;
-        if (row.mesesAtraso >= 2) {
-          const color = row.mesesAtraso === 2 ? 'FFFFC000' : 'FFFF0000';
+        if (row.mesesAtraso >= 1) {
+          const color = row.mesesAtraso === 1 ? 'FFFFEB9C' : row.mesesAtraso === 2 ? 'FFFFC000' : 'FFFF0000';
           excelRow.eachCell(cell => {
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
             if (row.mesesAtraso >= 3) cell.font = { color: { argb: 'FFFFFFFF' } };
